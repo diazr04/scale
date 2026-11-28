@@ -95,49 +95,96 @@ def _evaluate(expr: Any, found: dict[str, set], names: list[str]) -> set:
     raise ScaleError("combine is a route name, or {union: [...]}, {intersection: [...]}, {difference: [a, b]}")
 
 
+PURPOSEFUL = ("rests_on_retracted_source", "second_hand_only", "cites_later_source", "no_dated_source")
+
+
+def _least_open(levels: list) -> str:
+    """The least open of access levels (pgraph.OPENNESS); an unknown or missing one reads as the least open of all."""
+    from .pgraph import OPENNESS
+    worst = 0
+    for lv in levels:
+        worst = max(worst, OPENNESS.index(lv) if lv in OPENNESS else len(OPENNESS) - 1)
+    return OPENNESS[worst]
+
+
 def retrieve(doc: dict, spec: dict, routes: list[dict], combine: Any = None, intent: Any = None,
-             search: Callable[..., dict] | None = None, evidence_index=None, graph=None) -> dict:
+             search: Callable[..., dict] | None = None, evidence_index=None, graph=None, offset: int = 0,
+             page_size: int = LISTED) -> dict:
     """Run ``routes`` on ``doc`` and reconcile their records (module docstring). ``search(query, k, mode,
-    published_before)`` returns a search result (``scale_search``'s); ``evidence_index`` serves plans with text."""
+    published_before)`` returns a search result (``scale_search``'s); ``evidence_index`` serves plans with text. A route
+    with ``checks: <route>`` is an alternative route to the same records, whose disagreement with that route is a
+    recall check; records come in pages (``offset``, ``page_size``)."""
+    from . import pgraph
     intent = check_intent(intent)
     routes = _check_routes(routes)
+    names = [r["name"] for r in routes]
+    for r in routes:
+        if r.get("checks") is not None and r["checks"] not in names or r.get("checks") == r["name"]:
+            raise ScaleError(f"the route {r['name']} checks {r.get('checks')!r}, which is not another route")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0 or isinstance(page_size, bool) \
+            or not isinstance(page_size, int) or not 1 <= page_size <= 5000:
+        raise ScaleError("offset is a whole number from 0, page_size from 1 to 5000")
     g = graph if graph is not None else pgraph_query.Graph(doc, spec)
     nodes = g.nodes
     found: dict[str, set] = {}
     evidence: dict[str, dict[str, list]] = {}           # record -> route -> [(source, locator)]
-    reports, access = [], []
+    described: dict[str, dict] = {}                     # a result entry's id -> its label and name
+    reports = []
+    access = [pgraph_query.document_access(doc, pgraph.embargo_today()).get("level")]
+
+    def cite(rid: str, route: str, source: Any, locator: Any) -> None:
+        cites = evidence.setdefault(rid, {}).setdefault(route, [])
+        pair = [source, locator]
+        if source and pair not in cites and len(cites) < 12:
+            cites.append(pair)
     for r in routes:
-        rep: dict[str, Any] = {"name": r["name"], "kind": "plan" if "plan" in r else "search"}
+        rep: dict[str, Any] = {"name": r["name"], "kind": "plan" if "plan" in r else "search",
+                               **({"checks": r["checks"]} if r.get("checks") else {})}
         ids: set = set()
+        why: list[str] = []
         if "plan" in r:
             plan = copy.deepcopy(r["plan"])
             res = pgraph_query.run(doc, spec, plan, evidence_index if plan.get("text") else None, g)
-            access.append(res.get("access"))
+            access.append((res.get("access") or {}).get("level"))
             key = r["key"]
             if res.get("result_kind") == "groups":
                 if key not in (plan.get("group_by") or []):
                     raise ScaleError(f"the route {r['name']} groups by {plan.get('group_by')}: its key must be one of them")
                 ids = {gr["key"][key] for gr in res.get("groups") or [] if isinstance(gr["key"].get(key), str)}
-                for gr in res.get("groups") or []:
-                    if isinstance(gr["key"].get(key), str):
-                        evidence.setdefault(gr["key"][key], {}).setdefault(r["name"], [])
             else:
                 for row in res.get("rows") or []:
-                    rid = (row.get("bound") or {}).get(key)
-                    if key not in (row.get("bound") or {}):
-                        raise ScaleError(f"the route {r['name']}: key {key!r} is not a variable of its plan")
-                    if isinstance(rid, str):
-                        ids.add(rid)
-                        cites = evidence.setdefault(rid, {}).setdefault(r["name"], [])
-                        for ev in row.get("evidence") or []:
-                            pair = [ev.get("source"), ev.get("locator")]
-                            if ev.get("source") and pair not in cites and len(cites) < 12:
-                                cites.append(pair)
+                    b = (row.get("bound") or {}).get(key)
+                    if isinstance(b, dict) and b.get("record"):      # a result entry: its record and path
+                        rid = f"{b['record']}#{b['path']}"
+                        owner = (nodes.get(b["record"]) or {}).get("props") or {}
+                        described[rid] = {"label": "result entry", "name": f"{owner.get('name')}: {b['path']}",
+                                          "record": b["record"], "path": b["path"], **({"kind": b["kind"]} if b.get("kind") else {})}
+                    elif isinstance(b, str):
+                        rid = b
+                    else:
+                        continue
+                    ids.add(rid)
+                    for ev in row.get("evidence") or []:
+                        cite(rid, r["name"], ev.get("source"), ev.get("locator"))
             cov = res.get("coverage") or {}
-            rep.update(status=res["status"], returned=res.get("returned"),
-                       undecided=sum(s.get("absence_undecided", 0) + s.get("rows_not_evaluated", 0)
-                                     for s in cov.get("steps") or []),
-                       left_out=(cov.get("excluded") or {}).get("total", 0))
+            ret = res.get("returned") or {}
+            undecided = sum(st.get("absence_undecided", 0) + st.get("rows_not_evaluated", 0) for st in cov.get("steps") or [])
+            lacking = {k: n for k, n in ((cov.get("excluded") or {}).get("by_reason") or {}).items() if k not in PURPOSEFUL}
+            text = next((st for st in cov.get("steps") or [] if st.get("kind") == "text"), None)
+            if ret.get("matched", 0) > ret.get("returned", 0):
+                why.append(f"its limit kept {ret['returned']} of {ret['matched']} {ret.get('kind')}")
+            if undecided:
+                why.append(f"{undecided} rows could not be decided (a value missing or not comparable)")
+            if lacking:
+                why.append("records were left out for a value missing or not comparable ("
+                           + ", ".join(f"{k} {n}" for k, n in sorted(lacking.items())) + ")")
+            if cov.get("paths_cut"):
+                why.append(f"a path stopped at its max hops with records further along ({cov['paths_cut']})")
+            if text and text.get("hits", 0) >= text.get("k", 500):
+                why.append(f"its text search returned its k={text['k']} hits; more may rank below")
+            if res["status"] not in ("answered", "no_matching_record"):
+                why.append(f"status {res['status']}")
+            rep.update(status=res["status"], returned=ret, undecided=undecided, left_out=lacking)
             if res["status"] == "schema_gap":
                 rep["schema_gaps"] = res.get("schema_gaps")
         else:
@@ -146,73 +193,78 @@ def retrieve(doc: dict, spec: dict, routes: list[dict], combine: Any = None, int
             q = r["search"]
             k = int(q.get("k", 50))
             hits = search(q["query"], k, q.get("mode", "hybrid"), q.get("published_before"))
-            access.append(hits.get("access"))
+            access.append((hits.get("access") or {}).get("level") if hits.get("access") else None)
             label = r["label"]
             if label not in (spec.get("nodes") or {}):
                 raise ScaleError(f"the route {r['name']} searches for records of {label!r}, which is not a declared label")
             for h in hits.get("hits") or []:
-                for rec in [h.get("record")] + [a.get("record") for a in h.get("also") or []]:
-                    cands = [rec] if rec in nodes else []
+                for rec, loc in [(h.get("record"), h.get("locator"))] + [(a.get("record"), a.get("locator", h.get("locator")))
+                                                                         for a in h.get("also") or []]:
                     lk = g.links.get(rec)
-                    if lk:
-                        cands = [lk["source"], lk["target"]]
-                    for c in cands:
+                    for c in ([lk["source"], lk["target"]] if lk else [rec] if rec in nodes else []):
                         if c in nodes and g.is_a(c, label):
                             ids.add(c)
-                            cites = evidence.setdefault(c, {}).setdefault(r["name"], [])
-                            pair = [h.get("source"), h.get("locator")]
-                            if h.get("source") and pair not in cites and len(cites) < 12:
-                                cites.append(pair)
-            rep.update(status="answered" if ids else "no_matching_record", hits=len(hits.get("hits") or []), k=k,
-                       saturated=len(hits.get("hits") or []) >= k)
+                            cite(c, r["name"], h.get("source"), loc)
+            n = len(hits.get("hits") or [])
+            if n >= k:
+                why.append(f"the search returned its k={k} hits; more may rank below")
+            if n == 0:
+                why.append("the search found no quote: the graph's quotes may not hold these words (a record without a "
+                           "quote is never found by search)")
+            rep.update(status="answered" if ids else "no_matching_record", hits=n, k=k)
         rep["found"] = len(ids)
+        rep["complete"] = not why
+        if why:
+            rep["incomplete_because"] = why
         found[r["name"]] = ids
         reports.append(rep)
-    names = [r["name"] for r in routes]
     chosen = _evaluate(combine, found, names)
+    # disagreements, before any set operation: what a checking route found that its route did not, and the reverse
+    disagreements = []
+    for r in routes:
+        if r.get("checks"):
+            a, b = found[r["name"]], found[r["checks"]]
+            if a != b:
+                disagreements.append({"route": r["checks"], "checked_by": r["name"],
+                                      "only_checked_by": sorted(a - b)[:LISTED], "only_route": sorted(b - a)[:LISTED],
+                                      "counts": [len(a - b), len(b - a)]})
+    union = set().union(*found.values())
+    only = {nm: sorted(i for i in found[nm] if all(i not in found[o] for o in names if o != nm))
+            for nm in names} if len(names) > 1 else {}
     records = []
     for rid in sorted(chosen):
         n = nodes.get(rid) or {}
+        d = described.get(rid) or {"label": n.get("label"), "name": (n.get("props") or {}).get("name")}
         by = [nm for nm in names if rid in found[nm]]
-        records.append({"id": rid, "label": n.get("label"), "name": (n.get("props") or {}).get("name"), "found_by": by,
+        records.append({"id": rid, **d, "found_by": by,
                         "evidence": {nm: evidence.get(rid, {}).get(nm, []) for nm in by if evidence.get(rid, {}).get(nm)}})
-    only = {nm: sorted(i for i in found[nm] & chosen if all(i not in found[o] for o in names if o != nm))
-            for nm in names} if len(names) > 1 else {}
-    why_not = []
-    for rep in reports:
-        ret = rep.get("returned") or {}
-        if ret and ret.get("matched", 0) > ret.get("returned", 0):
-            why_not.append(f"{rep['name']}: its limit kept {ret['returned']} of {ret['matched']} {ret.get('kind')}")
-        if rep.get("undecided"):
-            why_not.append(f"{rep['name']}: {rep['undecided']} rows could not be decided (a value missing or not comparable)")
-        if rep.get("status") not in ("answered", "no_matching_record", None):
-            why_not.append(f"{rep['name']}: status {rep['status']}")
-        if rep["kind"] == "search" and rep.get("saturated"):
-            why_not.append(f"{rep['name']}: the search returned its k={rep['k']} hits; more may rank below")
-    plans = [r for r in reports if r["kind"] == "plan"]
-    if len(reports) < 2:
-        why_not.append("one route only: a second route (another plan, or an evidence search) checks recall")
-    if not plans:
-        why_not.append("no structured plan: a search finds records by their quotes and ranks them; it never shows that "
-                       "a record is absent")
-    if any(only.get(nm) for nm in names) and len(names) > 1:
-        lone = {nm: len(v) for nm, v in only.items() if v}
-        why_not.append("records found by one route only (" + ", ".join(f"{k} {v}" for k, v in lone.items())
-                       + "): read them before deciding the answer")
+    why_not = [f"{rep['name']}: {w}" for rep in reports for w in rep.get("incomplete_because") or []]
+    exact = (intent or {}).get("completeness") == "exact_lookup"
+    if not any(r.get("checks") for r in routes) and not exact:
+        why_not.append("no route checks another's recall (add a second route with checks: <route>: another plan by "
+                       "another path, or an evidence search)")
+    if not any(rep["kind"] == "plan" for rep in reports):
+        why_not.append("no structured plan: a search ranks records by their quotes; it never shows that one is absent")
+    for d in disagreements:
+        why_not.append(f"{d['checked_by']} and {d['route']} disagree ({d['counts'][0]} found only by {d['checked_by']}, "
+                       f"{d['counts'][1]} only by {d['route']}): read them before deciding the answer")
+    complete = all(rep["complete"] for rep in reports)
     exhaustive = not why_not
-    completeness = {"exhaustive_for_these_routes": exhaustive, "why_not": why_not,
+    completeness = {"routes_complete": complete, "exhaustive_for_these_routes": exhaustive, "why_not": why_not,
                     "absence_wording": ("none recorded in this graph" if exhaustive else
                                         "not found by these routes (not shown absent)")}
     checks = _check_intent_against(intent, routes, reports, records, nodes) if intent else []
-    levels = [a.get("level") for a in access if isinstance(a, dict) and a.get("level")]
-    order = ["public", "project", "institution", "private"]
-    least = max(levels, key=lambda x: order.index(x) if x in order else len(order)) if levels else None
+    page = records[offset: offset + page_size]
     return {"intent": intent or None, "routes": reports, "combine": combine, "count": len(records),
-            "records": records[:LISTED], **({"records_listed": LISTED} if len(records) > LISTED else {}),
-            "only_found_by": {k: v for k, v in only.items() if v}, "completeness": completeness, "intent_checks": checks,
-            "access": {"level": least, "note": "the least open of the routes' answers"} if least else None,
+            "records": page, "page": {"offset": offset, "records": len(page), "of": len(records),
+                                      "next": {"offset": offset + len(page), "page_size": page_size}
+                                      if offset + len(page) < len(records) else None},
+            "union": len(union), "disagreements": disagreements, "only_found_by": {k: v[:LISTED] for k, v in only.items() if v},
+            "completeness": completeness, "intent_checks": checks,
+            "access": {"level": _least_open(access), "note": "the least open of the document's and the routes' answers"},
             "limitations": ["Records are reconciled by id only: two records with similar names are two records; values "
                             "stay with the rows that report them.",
+                            "Completeness is for the routes run: it is never a guarantee of recall.",
                             "An absence in this graph is not an absence in the literature."]}
 
 
@@ -248,14 +300,17 @@ def _species_filter(var: str, ids: list[str]) -> dict:
 
 
 def _tests_with(params):
-    steps = [{"from": "test", "edge": "USES_CATALYST", "to": "CatalystSample", "as": "sample"},
+    """A test counts when one catalyst it used holds every all_of species (all on that one catalyst) and one of the
+    any_of; none_of holds over every catalyst of the test."""
+    chain = [{"from": "test", "edge": "USES_CATALYST", "to": "CatalystSample", "as": "sample"},
              {"from": "sample", "edge": "HAS_FORMULATION", "to": "Catalyst", "as": "catalyst"}]
-    plan_steps = [{"from": "test", "exists": steps + [_species_filter("catalyst", [x])]} for x in params.get("all_of") or []]
+    one = chain + [{**_species_filter("catalyst", [x]), "as": f"has_{i}"} for i, x in enumerate(params.get("all_of") or [])]
     if params.get("any_of"):
-        plan_steps.append({"from": "test", "exists": steps + [_species_filter("catalyst", params["any_of"])]})
+        one.append({**_species_filter("catalyst", params["any_of"]), "as": "has_any"})
+    plan_steps = [{"from": "test", "exists": one}] if len(one) > len(chain) else []
     if params.get("none_of"):
-        plan_steps.append({"from": "test", "absent": steps + [_species_filter("catalyst", params["none_of"])]})
-    return {"match": {"label": "CatalyticTest", "as": "test"}, "steps": plan_steps or steps,
+        plan_steps.append({"from": "test", "absent": chain + [_species_filter("catalyst", params["none_of"])]})
+    return {"match": {"label": "CatalyticTest", "as": "test"}, "steps": plan_steps or chain,
             "return": ["test.name"], "evidence": True, "limit": 2000}
 
 
@@ -298,10 +353,10 @@ def _claims_about(params):
 
 
 PATTERNS = {p["name"]: p for p in [
-    _p("tests_with_components", {"all_of": "species ids every test's catalyst must contain", "any_of": "species ids, one of "
-       "them", "none_of": "species ids no catalyst of the test may contain"},
-       "Catalytic tests by the components of their catalysts (a test counts when one of its catalysts has the component; "
-       "none_of holds over every catalyst of the test).", _tests_with),
+    _p("tests_with_components", {"all_of": "species ids one catalyst of the test must hold together", "any_of": "species "
+       "ids, one of them on that catalyst", "none_of": "species ids no catalyst of the test may contain"},
+       "Catalytic tests by the components of their catalysts (all_of and any_of on one catalyst the test used; none_of "
+       "over every catalyst of the test).", _tests_with),
     _p("distinct_count", {"label": "the records counted from", "edge": "the link type", "direction": "out|in|both",
                           "of": "the label at the other end (optional)", "by": "source (default) or target: whose "
                           "records are the groups", "limit": "groups kept"},

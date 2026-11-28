@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Retrieval, grounding and patterns made stricter (tools; no schema change).** A pattern's match is judged on the
+  evidence it adds, only the result entries it binds included, as a row would be; too many matches leave it undecided. A
+  plan key the engine does not read is named wherever it is. `scale_retrieve` reads one snapshot (never a document and a
+  path together), takes the least open access of the document and its routes, treats a result entry as a record, says
+  a route is complete only when nothing was cut, undecidable, left out for its value or stopped at its k, measures a
+  checking route's disagreements before any set operation, pages its records and keeps each record's own locator;
+  `all_of` components are held by one catalyst. `explain` reads unread keys at any depth, never crashes on a malformed
+  filter, takes text plans, and reads an absent pattern finding nothing as what it asks; grounding reads subscript
+  formulas (Cu₂O).
 - **Intent-guided retrieval (tools, explorer, skill; no schema change).** `scale graph retrieve` (`scale_retrieve`) runs
   several routes (plans keyed on a variable, evidence searches keyed on a label) on one document and reconciles their
   records by code, with the routes that found each, the records only one route found and whether the answer may be read

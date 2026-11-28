@@ -213,7 +213,49 @@ PLAN_KEYS = {"match", "steps", "where", "return", "evidence", "evidence_vars", "
              "published_before", "include_retracted", "own_work_only", "as_of", "comparison", "convert", "group_by",
              "aggregate", "having", "join"}
 PLAN_NOTES = {"question", "description", "note", "notes", "id", "title", "use_case", "expected", "kind"}
-HOPS_MAX = 256                          # a path step follows at most this many links (hops: {min, max})
+PART_KEYS = {"match": {"label", "id", "as", "where", "note"},
+             "step": {"from", "edge", "to", "as", "direction", "where", "edge_where", "edge_as", "optional", "hops", "via",
+                      "entries", "kind", "field", "link", "end", "exists", "absent", "note"},
+             "filter": {"var", "prop", "op", "value", "unit", "basis", "convert", "context", "other", "note"},
+             "order_by": {"var", "prop", "desc", "unit", "context"}, "text": {"query", "vars", "mode", "min_score", "k"},
+             "aggregate": {"fn", "as", "var", "prop", "unit"}, "having": {"prop", "op", "value"}}
+
+
+def unread_keys(plan: dict) -> list[str]:
+    """Every key of a plan the engine does not read, with its path (``steps[1].wher``, ``match.where[0].vlaue``): a key
+    read as nothing changes nothing, so a misspelled one would silently answer another question."""
+    out = [k for k in sorted(set(plan) - PLAN_KEYS - PLAN_NOTES)]
+
+    def part(x: Any, kind: str, at: str) -> None:
+        if isinstance(x, dict):
+            out.extend(f"{at}.{k}" for k in sorted(set(x) - PART_KEYS[kind]))
+
+    def filters(fs: Any, at: str) -> None:
+        for i, f in enumerate(fs if isinstance(fs, list) else []):
+            part(f, "filter", f"{at}[{i}]")
+
+    m = plan.get("match")
+    part(m, "match", "match")
+    filters((m or {}).get("where") if isinstance(m, dict) else None, "match.where")
+
+    def steps(sts: Any, at: str) -> None:
+        for i, st in enumerate(sts if isinstance(sts, list) else []):
+            here = f"{at}[{i}]"
+            part(st, "step", here)
+            if isinstance(st, dict):
+                filters(st.get("where"), f"{here}.where")
+                filters(st.get("edge_where"), f"{here}.edge_where")
+                for k in PATTERNS:
+                    steps(st.get(k), f"{here}.{k}")
+    steps(plan.get("steps"), "steps")
+    filters(plan.get("where"), "where")
+    for k in ("order_by", "aggregate", "having"):
+        for i, x in enumerate(plan.get(k) if isinstance(plan.get(k), list) else []):
+            part(x, k, f"{k}[{i}]")
+    part(plan.get("text"), "text", "text")
+    return out
+HOPS_MAX = 256
+WITNESS_CAP = 20000                     # a pattern with more distinct matches than this, for one row, is undecided                          # a path step follows at most this many links (hops: {min, max})
 HOPS_DEFAULT_MAX = 32
 # what an aggregate computes over the rows of a group (group_by)
 AGGREGATES = {"count", "count_distinct", "min", "max", "collect"}
@@ -1942,18 +1984,54 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
     before_year = int(str(plan["published_before"])[:4]) if plan.get("published_before") else None
     own_only = bool(plan.get("own_work_only"))
     witnesses_out: Counter = Counter()      # pattern matches not counted, by reason (the rules rows follow)
+    capped = [0]                            # patterns left undecided because they had too many matches to weigh
 
-    def ineligible(row: dict, sst: dict) -> str | None:
-        """Why what a pattern's step added to a row (its new links, and the record it reached unless a shared kind)
-        cannot count as a match, by the rules a row follows: it rests only on retracted or withdrawn sources (unless
-        the plan includes them); with published_before, it cites a source of that year or later, or no dated source;
-        with own_work_only, all its evidence is second-hand. None when it counts (or adds nothing with evidence)."""
-        items = [(lid, ev) for lid in row["_links"][row.get("_wn", 0):]
-                 for ev in link_by_id[lid]["props"].get("evidence") or []]
-        nid = row.get(sst["as"]) if step_kind(sst) in ("edge", "field") else None
-        if isinstance(nid, str) and nid in g.nodes and g.nodes[nid]["label"] not in SHARED_KINDS:
-            items += [(nid, ev) for ev in g.nodes[nid]["props"].get("evidence") or []]
-        items = [(rid, ev) for rid, ev in items if isinstance(ev, dict)]
+    rules_on = drop_retracted or before_year is not None or own_only
+
+    def witness_items(w: dict, outer: dict) -> list[tuple[str, dict]]:
+        """The evidence a pattern's match adds to its row, as a row would cite it: the links it followed, the records it
+        bound (shared kinds aside) without the items only entries it did not bind cite, and the items the entries it
+        bound cite."""
+        items = [(lid, ev) for lid in w["_links"][len(outer["_links"]):] for ev in link_by_id[lid]["props"].get("evidence") or []]
+        new_entries = {k: e for k, e in w["_entries"].items() if k not in outer["_entries"] and w.get(k) is not None}
+        for var, nid in w.items():
+            if var.startswith("_") or var in new_entries or not isinstance(nid, str) or outer.get(var) == nid:
+                continue
+            node = g.nodes.get(nid)
+            if node is None or node["label"] in SHARED_KINDS:
+                continue
+            chosen: dict[str, set] = {}
+            for e in new_entries.values():
+                if e.get("from") == var:
+                    chosen.setdefault(e["prop"], set()).add(e["key"])
+            props = node.get("props") or {}
+            citing: dict[str, set] = {}
+            for prop, v in props.items():
+                if prop in ("evidence", "stewardship"):
+                    continue
+                pairs = [((prop, key), x) for key, x in results.entries(v)] if prop in chosen \
+                    else [("other", x) for _, x in results.values_in({prop: v})]
+                for who, x in pairs:
+                    for eid in x.get("evidence_ids") or []:
+                        if isinstance(eid, str):
+                            citing.setdefault(eid, set()).add(who)
+            for ev in props.get("evidence") or []:
+                who = citing.get(ev.get("id")) if isinstance(ev, dict) and isinstance(ev.get("id"), str) else None
+                if who and chosen and all(x != "other" and x[1] not in chosen[x[0]] for x in who):
+                    continue                # cited only by entries the match did not bind
+                items.append((nid, ev))
+        for e in new_entries.values():      # entries of a record bound outside: the items they cite
+            if outer.get(e["from"]) is not None:
+                ids = set(e["value"].get("evidence_ids") or [])
+                items += [(e["record"], ev) for ev in (g.nodes[e["record"]]["props"].get("evidence") or [])
+                          if isinstance(ev, dict) and ev.get("id") in ids]
+        return [(rid, ev) for rid, ev in items if isinstance(ev, dict)]
+
+    def ineligible(w: dict, outer: dict) -> str | None:
+        """Why a pattern's match cannot count, by the rules a row follows on what the match adds: it rests only on
+        retracted or withdrawn sources (unless the plan includes them); under published_before, it cites a source of
+        that year or later, or no dated source; under own_work_only, all of it is second-hand. None when it counts."""
+        items = witness_items(w, outer)
         if not items:
             return None
         if drop_retracted and all(lifecycle.status_of(g.life, ev.get("source")) in lifecycle.RETRACTED
@@ -1961,8 +2039,7 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
                                   for rid, ev in items):
             return "rests_on_retracted_source"
         if before_year is not None:
-            yrs = [g.year.get(ev.get("source")) for _, ev in items]
-            yrs = [y for y in yrs if y]
+            yrs = [y for y in (g.year.get(ev.get("source")) for _, ev in items) if y]
             if not yrs:
                 return "no_dated_source"
             if max(yrs) >= before_year:
@@ -1988,27 +2065,29 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         for row in rows:
             cur, unknown = [row], False
             for sst in sub_steps(st):
-                for r in cur:
-                    r["_wn"] = len(r["_links"])
                 nxt_, sstage = expand(cur, sst, (left, seen))
                 unknown = unknown or bool(sstage.get("_missed"))
-                if (drop_retracted or before_year is not None or own_only) and step_kind(sst) != "pattern":
-                    sound = []
-                    for r in nxt_:
-                        why = ineligible(r, sst)
-                        if why is None:
-                            sound.append(r)
-                        else:
-                            witnesses_out[why] += 1
-                            unknown = unknown or why == "no_dated_source"   # undated: it may have held before the date
-                    nxt_ = sound
                 once: dict = {}
-                for r in nxt_:              # one witness per binding of the pattern's variables
-                    once.setdefault(tuple(sorted((k, str(v)) for k, v in r.items() if not k.startswith("_"))), r)
+                for r in nxt_:              # one match per binding (and, when the rules read evidence, per path)
+                    key = tuple(sorted((k, str(v)) for k, v in r.items() if not k.startswith("_")))
+                    once.setdefault(key + ((tuple(r["_links"]),) if rules_on else ()), r)
                 cur = list(once.values())
+                if len(cur) > WITNESS_CAP:  # too many ways to match to weigh each: undecided, never a guess
+                    cur, unknown = [], True
+                    capped[0] += 1
+                    break
                 if not cur:
                     break
-            row.pop("_wn", None)
+            if cur and rules_on:            # each whole match, judged on the evidence it adds, as a row would be
+                sound = []
+                for w in cur:
+                    why = ineligible(w, row)
+                    if why is None:
+                        sound.append(w)
+                        break
+                    witnesses_out[why] += 1
+                    unknown = unknown or why == "no_dated_source"      # undated: it may have held before the date
+                cur = sound
             if cur:
                 if not neg:
                     kept.append(row)
@@ -2442,7 +2521,8 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
             if s > 0:
                 scored.append((s, row))
         scored.sort(key=lambda x: (-x[0], x[1][root]))
-        stages.append({"kind": "text", "rows_in": len(rows), "rows_out": len(scored)})
+        stages.append({"kind": "text", "rows_in": len(rows), "rows_out": len(scored), "hits": len(hits),
+                       "k": tq.get("k", 500)})
         rows = [dict(r, _text_score=round(s, 4)) for s, r in scored]
 
     def name_of(sid: str) -> str:
@@ -2864,6 +2944,7 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         lim.append(f"{unresolved} result{'s name' if unresolved != 1 else ' names'} no product species (unresolved_target: "
                    "the source does not identify it): kept as reported, never taken for one species.")
     if cut:
+        coverage["paths_cut"] = dict(sorted(cut.items()))
         lim.append(f"{sum(cut.values())} path walks ({', '.join(f'{k} {n}' for k, n in sorted(cut.items()))}) stopped at their "
                    "max hops with records further along: raise hops.max to follow them.")
     undecided = sum(s_.get("absence_undecided", 0) for s_ in stages)
@@ -2871,6 +2952,9 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         lim.append(f"{undecided} rows were left out because their absent pattern could not be decided: it found nothing, "
                    "but a value it compares is missing or not comparable (absence_undecided). An absence is stated only "
                    "when every comparison could be made.")
+    if capped[0]:
+        lim.append(f"{capped[0]} exists or absent patterns had more than {WITNESS_CAP} distinct matches for one row and "
+                   "were left undecided rather than weighed partly: narrow the pattern.")
     if witnesses_out:
         coverage["pattern_matches_not_counted"] = dict(sorted(witnesses_out.items()))
         lim.append(f"{sum(witnesses_out.values())} matches of exists or absent patterns were not counted, by the rules a "
@@ -2890,11 +2974,11 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
             lim.append(f"{sum(agg_left.values())} values were not read by a min or max ({', '.join(f'{k} {n}' for k, n in sorted(agg_left.items()))}): "
                        "an aggregate reads plain numbers, or values in the unit it states, spelled as it is; nothing is "
                        "converted and a one-sided bound is never read as its number. See each group's left_out.")
-    unread = sorted(set(plan) - PLAN_KEYS - PLAN_NOTES)
+    unread = unread_keys(plan)
     if unread:
         coverage["unread_plan_keys"] = unread
         lim.insert(0, f"The plan has keys the query engine does not read, so they did nothing: {', '.join(unread)}. "
-                      f"A plan reads {', '.join(sorted(PLAN_KEYS))}.")
+                      f"A plan reads {', '.join(sorted(PLAN_KEYS))}; docs/querying.md lists what each part reads.")
     lim += cmp.limitations()
     out = {}
     out["result_kind"] = "groups" if grouped else "rows"

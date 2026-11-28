@@ -533,3 +533,18 @@ def test_a_value_below_its_detection_limit_is_never_a_min_or_max(doc, spec):
     plan = {**GROUPED, "aggregate": [{"fn": "max", "var": "t", "prop": "temperature", "unit": "°C", "as": "hottest"}]}
     cu = q(d, spec, plan)["groups"][0]
     assert cu["hottest"]["record"] == "ex:r/test/t1" and cu["left_out"]["hottest"]["one_sided_bound"] == 1
+
+
+def test_a_pattern_match_is_dated_by_the_entries_it_binds_not_by_the_others(doc, spec):
+    d = copy.deepcopy(doc)
+    t1 = next(n for n in d["nodes"] if n["id"] == "ex:r/test/t1")
+    t1["props"]["evidence"] = [{**ev(S1)[0], "id": "e27"}, {**ev(S3)[0], "id": "e50"}]
+    t1["props"]["result_values"] = [{"id": "a", **V(40, "%"), "kind": "yield", "evidence_ids": ["e27"]},
+                                    {"id": "b", **V(80, "%"), "kind": "yield", "evidence_ids": ["e50"]}]
+    sub = [{"edge": "SUPPORTS", "direction": "in", "to": "CatalyticTest", "as": "t"},
+           {"from": "t", "entries": "result_values", "as": "v", "where": [{"prop": "id", "op": "eq", "value": "a"}]}]
+    base = {"match": {"id": "ex:r/claim/own", "as": "cl"}, "published_before": "1940-01-01"}
+    explicit = {**base, "steps": [{"from": "cl", **sub[0]}, sub[1]]}
+    assert q(d, spec, explicit)["status"] == "answered"               # the 1927 result, cited alone
+    assert q(d, spec, {**base, "steps": [{"from": "cl", "exists": sub}]})["status"] == "answered"
+    assert q(d, spec, {**base, "steps": [{"from": "cl", "absent": sub}]})["rows"] == []

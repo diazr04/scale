@@ -83,3 +83,27 @@ def test_explain_names_the_stage_that_kept_nothing(doc, spec):  # noqa: F811
     res = grounding.explain(doc, spec, plan)
     assert res["status"] == "missing_context"                        # 530 K cannot be compared with 900 °C
     assert any(x["where"] == "stages" and "kept 0 of 3" in x["message"] for x in res["diagnostics"])
+
+
+def test_a_formula_with_subscripts_is_the_formula(doc, spec):  # noqa: F811
+    assert grounding.ground(doc, spec, "ZnO")["candidates"][0]["id"] == "ex:r/species/zno"
+    d = copy.deepcopy(doc)
+    d["nodes"].append({"id": "ex:r/species/cu2o", "label": "ChemicalSpecies", "props": {"name": "cuprite", "formula": "Cu2O"}})
+    assert [c["id"] for c in grounding.ground(d, spec, "Cu₂O")["candidates"]] == ["ex:r/species/cu2o"]
+
+
+def test_explain_finds_unread_keys_anywhere_and_never_crashes(doc, spec):  # noqa: F811
+    nested = {"match": {"label": "Catalyst", "as": "c", "wher": [{"prop": "name", "op": "eq", "value": "never"}]}}
+    res = grounding.explain(doc, spec, nested)
+    assert not res["ok"] and res["diagnostics"][0]["where"] == "match.wher"
+    assert res["diagnostics"][0]["suggest"]["did_you_mean"] == ["where"]
+    step = {"match": {"label": "Catalyst", "as": "c"}, "steps": [{"from": "c", "edge": "HAS_COMPONENT", "as": "x", "tto": "x"}]}
+    assert grounding.explain(doc, spec, step)["diagnostics"][0]["where"] == "steps[0].tto"
+    broken = {"match": {"label": "Catalyst", "as": "c"}, "where": [{"op": "eq", "value": "x"}]}
+    assert grounding.explain(doc, spec, broken)["ok"] is False                # a diagnostic, not a KeyError
+
+
+def test_explain_reads_an_absent_pattern_finding_nothing_as_what_it_asks(doc, spec):  # noqa: F811
+    plan = {"match": {"label": "Catalyst", "as": "c"}, "steps": [{"from": "c", "absent": [{"edge": "INHIBITED_BY", "as": "x"}]}]}
+    res = grounding.explain(doc, spec, plan)
+    assert res["ok"] and res["status"] == "answered"

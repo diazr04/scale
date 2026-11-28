@@ -179,7 +179,8 @@ TOOLS: list[dict] = [
     },
     {
         "name": "scale_retrieve",
-        "description": "Find the records an answer is about by several routes at once and reconcile them by code: each "
+        "description": "Find the records an answer is about by several routes at once and reconcile them by code (a route with "
+                       "checks: <route> is an alternative path to the same records, a recall check): each "
                        "route a query plan (with key, the variable whose records it finds) or an evidence search (with "
                        "label, the records its hits cite); combine unites, intersects or subtracts the routes' records "
                        "({union|intersection: [names]}, {difference: [a, b]}; default the union). Returns each record with "
@@ -195,6 +196,8 @@ TOOLS: list[dict] = [
             "intent": {"type": "object", "description": "answer_kind (lookup, list, count, ranking, comparison, path, "
                        "explanation, absence), grain (record, result_entry, source, independent_work, ordered_pair, "
                        "unordered_pair, group), completeness (exact_lookup, exhaustive, discovery), entities, requirements."},
+            "offset": {"type": "integer", "minimum": 0, "default": 0},
+            "page_size": {"type": "integer", "minimum": 1, "maximum": 5000, "default": 500},
             "domain": {"type": "string"}}},
     },
     {
@@ -950,14 +953,17 @@ class ScaleToolkit:
         return res, doc
 
     def _scale_retrieve(self, routes: list, document: dict | None = None, path: str | None = None, combine: Any = None,
-                        intent: dict | None = None, domain: str | None = None) -> dict:
+                        intent: dict | None = None, domain: str | None = None, offset: int = 0, page_size: int = 500) -> dict:
         from . import answering
+        if document is not None and path:          # one snapshot: every route, search included, reads the same one
+            raise ScaleError("give a document or a path, not both")
         doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
         search = (lambda q, k, mode, before: self._scale_search(q, path, k=k, mode=mode, published_before=before)) \
             if path else None
         needs_index = any(isinstance(r, dict) and isinstance(r.get("plan"), dict) and r["plan"].get("text") for r in routes or [])
         return answering.retrieve(doc, self._doc_spec(doc, domain), routes, combine, intent, search,
-                                  self._index(path, doc) if needs_index and path else None)
+                                  self._index(path, doc) if needs_index and path else None, offset=offset,
+                                  page_size=page_size)
 
     def _scale_pattern(self, name: str | None = None, params: dict | None = None) -> dict:
         from . import answering
@@ -966,14 +972,19 @@ class ScaleToolkit:
     def _scale_ground(self, mention: str, document: dict | None = None, path: str | None = None,
                       label: str | None = None, element: bool = False, limit: int = 20, domain: str | None = None) -> dict:
         from . import grounding
+        if document is not None and path:
+            raise ScaleError("give a document or a path, not both")
         doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
         return grounding.ground(doc, self._doc_spec(doc, domain), mention, label, bool(element), limit)
 
     def _scale_explain(self, plan: dict, document: dict | None = None, path: str | None = None,
                        domain: str | None = None) -> dict:
         from . import grounding
+        if document is not None and path:
+            raise ScaleError("give a document or a path, not both")
         doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
-        return grounding.explain(doc, self._doc_spec(doc, domain), plan)
+        ix = self._index(path, doc) if isinstance(plan, dict) and plan.get("text") and path else None
+        return grounding.explain(doc, self._doc_spec(doc, domain), plan, evidence_index=ix)
 
     def _scale_stats(self, document: dict | None = None, path: str | None = None, labels: list[str] | None = None,
                      properties: list[str] | None = None) -> dict:

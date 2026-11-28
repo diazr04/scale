@@ -162,7 +162,10 @@ def cmd_graph_ground(args):
 def cmd_graph_explain(args):
     from . import grounding
     doc = load_doc(args.file)
-    res = grounding.explain(doc, _graph_spec(args, doc), load_doc(args.plan))
+    from .passages import index_for
+    plan = load_doc(args.plan)
+    ix = index_for(_index_stem(args.file, None), doc) if isinstance(plan, dict) and plan.get("text") else None
+    res = grounding.explain(doc, _graph_spec(args, doc), plan, evidence_index=ix)
     _emit(res, args)
     return 0 if res["ok"] else 1
 

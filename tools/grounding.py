@@ -55,6 +55,7 @@ SCHEMA_WORDS = {"poison": ["INHIBITED_BY"], "poisoned": ["INHIBITED_BY"], "poiso
                 "catalyst": ["Catalyst"], "species": ["ChemicalSpecies"], "compound": ["ChemicalSpecies"]}
 RULES = ("id", "formula", "name", "alias", "words", "element")        # strongest first
 WORD = re.compile(r"[\w\-·()]+", re.U)
+SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")      # Cu₂O is Cu2O
 
 
 def _norm(text: str) -> str:
@@ -141,6 +142,7 @@ def ground(doc: dict, spec: dict, mention: str, label: str | None = None, elemen
     if not isinstance(mention, str) or not mention.strip():
         raise ScaleError("ground: give the words to ground (a name, a formula, an id)")
     ix = index or Index(doc, spec)
+    mention = mention.translate(SUBSCRIPTS)
     if label is not None and label not in (spec.get("nodes") or {}):
         raise ScaleError(f"ground: label {label!r} is not declared; labels: {', '.join(sorted(ix.labels))}")
     allowed = ix.descendants(label) if label else None
@@ -162,7 +164,7 @@ def ground(doc: dict, spec: dict, mention: str, label: str | None = None, elemen
     for nid, n in ix.nodes.items():
         p = n.get("props") or {}
         name = p.get("name") or p.get("title") or ""
-        f = p.get("formula") if isinstance(p.get("formula"), str) else ""
+        f = p.get("formula").translate(SUBSCRIPTS) if isinstance(p.get("formula"), str) else ""
         if nid == m:
             add(nid, "id", "id", nid)
             continue
@@ -248,10 +250,29 @@ def explain(doc: dict, spec: dict, plan: dict, index: Index | None = None, evide
 
     try:
         pgraph_query.check_plan_shape(plan)
-    except ScaleError as e:
-        diag("error", "plan", str(e))
+        for i, f in enumerate([f for f in (plan.get("where") or []) + ((plan.get("match") or {}).get("where") or [])]):
+            if f.get("op") not in pgraph_query.VAR_OPS and not isinstance(f.get("prop"), str):
+                raise ScaleError(f"a filter names the property it reads in prop: {f}")
+        for st in pgraph_query.node_steps(plan):
+            for f in (st.get("where") or []) + (st.get("edge_where") or []):
+                if not isinstance(f.get("prop"), str):
+                    raise ScaleError(f"a filter of the step {st.get('as')} names the property it reads in prop: {f}")
+        gaps = pgraph_query.schema_gaps(plan, spec, values=True)
+    except (ScaleError, KeyError, TypeError) as e:
+        diag("error", "plan", str(e) if isinstance(e, ScaleError) else f"the plan cannot be read: {type(e).__name__} {e}")
         return {"ok": False, "diagnostics": diags}
-    for g in pgraph_query.schema_gaps(plan, spec, values=True):
+    for path in pgraph_query.unread_keys(plan):
+        parent, _, key = path.rpartition(".")
+        last = parent.rsplit(".", 1)[-1] if parent else ""
+        kind = next((k for pat, k in ((r"(edge_)?where\[\d+\]$", "filter"), (r"(steps|exists|absent)\[\d+\]$", "step"),
+                                       (r"match$", "match"), (r"order_by\[\d+\]$", "order_by"),
+                                       (r"aggregate\[\d+\]$", "aggregate"), (r"having\[\d+\]$", "having"),
+                                       (r"text$", "text")) if re.match(pat, last)), None) if parent else None
+        key = key or path
+        pool = pgraph_query.PART_KEYS[kind] if kind else pgraph_query.PLAN_KEYS
+        diag("error", path, f"the engine does not read {key!r} here: it does nothing",
+             {"did_you_mean": _suggest(key, pool)})
+    for g in gaps:
         m = re.match(r"(label|edge type) (\S+) is not declared", g)
         if m:
             pool = spec["nodes"] if m.group(1) == "label" else spec["edges"]
@@ -287,12 +308,14 @@ def explain(doc: dict, spec: dict, plan: dict, index: Index | None = None, evide
     plan_c = __import__("copy").deepcopy(plan)
     pgraph_query.fill_from(plan_c.get("steps") or [], root)
 
-    def walk(steps: list, scope: dict[str, set[str]], where: str) -> None:
+    def walk(steps: list, scope: dict[str, set[str]], where: str, soft: bool = False) -> None:
         for i, st in enumerate(steps):
             at = f"{where}[{i}]"
             if any(k in st for k in pgraph_query.PATTERNS):
-                walk(pgraph_query.sub_steps(st), dict(scope), f"{at}.{'exists' if 'exists' in st else 'absent'}")
+                walk(pgraph_query.sub_steps(st), dict(scope), f"{at}.{'exists' if 'exists' in st else 'absent'}",
+                     soft or "absent" in st)
                 continue
+            level = "info" if soft or st.get("optional") else "error"     # finding nothing is what absent asks
             if "edge" not in st:
                 if st.get("as"):
                     scope.setdefault(st["as"], set())
@@ -327,12 +350,12 @@ def explain(doc: dict, spec: dict, plan: dict, index: Index | None = None, evide
                         sug["two_step_routes"] = route
                     pairs = sorted({t for (s, t, u) in ix.patterns if s in have}
                                    if d != "in" else {t for (s, t, u) in ix.patterns if u in have})
-                    diag("error", at, f"no {'/'.join(pgraph_query.edge_names(st))} link {'leaves' if d == 'out' else 'reaches' if d == 'in' else 'touches'} "
+                    diag(level, at, f"no {'/'.join(pgraph_query.edge_names(st))} link {'leaves' if d == 'out' else 'reaches' if d == 'in' else 'touches'} "
                          f"a {'/'.join(sorted(have))} in this graph", {**sug, "edges_in_use": pairs[:15]})
                 elif want is not None and got == 0:
                     targets = dict(reach.most_common(8))
                     anc = ix.common_ancestor(set(reach))
-                    diag("error", at, f"{'/'.join(pgraph_query.edge_names(st))} from {'/'.join(sorted(have))} never "
+                    diag(level, at, f"{'/'.join(pgraph_query.edge_names(st))} from {'/'.join(sorted(have))} never "
                          f"reaches a {to} in this graph; it reaches {', '.join(f'{k} ({v})' for k, v in targets.items())}",
                          {"to": sorted(targets), **({"or_parent_label": anc} if anc else {}), "or_omit_to": True})
                 elif want is not None:
@@ -345,7 +368,7 @@ def explain(doc: dict, spec: dict, plan: dict, index: Index | None = None, evide
             if hops and want is not None and st.get("as") not in scope:
                 inter = {lab for (s, t, u) in ix.patterns if t in types for lab in (s, u)}
                 if not inter & want:
-                    diag("error", at, f"no {to} takes part in a {'/'.join(pgraph_query.edge_names(st))} link here",
+                    diag(level, at, f"no {to} takes part in a {'/'.join(pgraph_query.edge_names(st))} link here",
                          {"labels_in_these_links": sorted(inter)[:10]})
             scope[st["as"]] = (want if want is not None else set(reach) or set()) if st["as"] not in scope else scope[st["as"]]
             for f in st.get("where") or []:
@@ -357,10 +380,6 @@ def explain(doc: dict, spec: dict, plan: dict, index: Index | None = None, evide
     for i, f in enumerate(plan_c.get("where") or []):
         if f.get("op") not in pgraph_query.VAR_OPS:
             _check_filter(ix, spec, f, scope.get(f.get("var", root), set()), f"where[{i}]", diag)
-    unread = sorted(set(plan) - pgraph_query.PLAN_KEYS - pgraph_query.PLAN_NOTES)
-    if unread:
-        diag("error", "plan", f"keys the engine does not read: {', '.join(unread)}",
-             {"did_you_mean": {k: _suggest(k, pgraph_query.PLAN_KEYS) for k in unread}})
     out = {"ok": not any(x["level"] == "error" for x in diags), "diagnostics": diags}
     if out["ok"] or all(x["level"] != "error" or x["where"].startswith("steps") for x in diags):
         try:

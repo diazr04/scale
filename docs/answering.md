@@ -49,12 +49,17 @@ An answer is found by a small loop, each step leaving something a reader can ins
    exhaustive question an evidence search for the words the sources use (or a second plan by another path). The routes
    run on one loaded document and are combined by code (union, intersection, difference), each record keeping the
    routes that found it and the evidence its rows cite.
-5. **Read what only one route found.** A record only the search found is a record the plan missed or one the search
-   found by a stray word: read it, and either widen the plan or say why it does not answer.
-6. **Completeness.** The answer is exhaustive for its routes only when every route is complete (no limit cut it, no
-   comparison or absence was undecidable, no search stopped at its k) and the routes agree; otherwise an absence is
-   written "not found by these routes", never "none". A count or a list of an exact lookup needs one complete plan; an
-   absence, an earliest record, a consensus or a causal reading needs two routes, one of them structured.
+5. **Read what only one route found.** A route that is another path to the same records says so (`checks: <route>`);
+   its disagreements with that route are measured before any set operation (`disagreements`), so an intersection never
+   hides them. A record only the search found is a record the plan missed or one the search found by a stray word:
+   read it, and either widen the plan or say why it does not answer.
+6. **Completeness.** `routes_complete` says every route ran to completion: no limit cut it, no comparison or absence
+   was undecidable, no record was left out for a value missing or not comparable, no path stopped at its max, no text
+   search or evidence search stopped at its k, and a search found quotes at all. `exhaustive_for_these_routes` adds
+   that a route checks another's recall and they agree. Otherwise an absence is written "not found by these routes",
+   never "none". An exact lookup (`intent.completeness: exact_lookup`) needs one complete plan; an absence, an earliest
+   record, a consensus or a causal reading needs a checking route, and a structured plan among the routes. Records come
+   in pages (`offset`, `page_size`, `page.next`); a result entry is a record of its own (`record#path`).
 7. **Write** each claim from the rows and groups the routes returned, cited to their evidence (below); the authors'
    readings apart.
 

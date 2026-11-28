@@ -114,8 +114,9 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
    `scale call` command reads the whole document again.
    For a discovery, an exhaustive list, a count of what a source reports or an absence, run the plan and a second route
    together (`scale graph retrieve <graph> request.yaml`: routes are plans with the `key` variable whose records they
-   find, or evidence searches with the `label` of the records their hits cite; `combine` unites, intersects or
-   subtracts them by code), read the records only one route found, and take the wording of an absence from its
+   find, or evidence searches with the `label` of the records their hits cite; a second path to the same records says
+   `checks: <route>`; `combine` unites, intersects or subtracts them by code), read the disagreements and the records
+   only one route found, and take the wording of an absence from its
    `completeness` ("not found by these routes" unless it says the routes are exhaustive). Patterns for common plans:
    `scale graph pattern` (docs/answering.md, "Retrieval and reconciliation").
 5. **Read the kind of answer and the coverage:** `answered`; `no_matching_record` (none in this
