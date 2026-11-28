@@ -35,6 +35,46 @@ failing. The filters of one variable on one such path are held by one entry toge
 never meet two conditions apart), and a returned path gives the entries that held them, else the entry, or the
 selected entries by key or in order.
 
+Reasoning across records (docs/querying.md, "Joins, paths, patterns and groups")::
+
+    steps:
+      - {from: test, edge: SUPPORTS, to: Claim, as: claim}
+      - {from: test, edge: USES_CATALYST, to: CatalystSample, as: sample}
+      - {from: sample, edge: HAS_FORMULATION, to: Catalyst, as: catalyst}
+      - {from: claim, edge: ABOUT, to: Catalyst, as: catalyst}      # a join: `as` names a bound variable
+      - {from: unit, edge: FEEDS_INTO, hops: {min: 1, max: 20}, as: downstream}   # a path of 1 to 20 links
+      - {from: catalyst, absent: [{edge: HAS_COMPONENT, to: ChemicalSpecies, as: x,
+                                   where: [{prop: formula, op: eq, value: Zn}]}]}   # keeps rows whose pattern is absent
+      - {from: test, exists: [{edge: CONTROL_FOR, direction: in, to: Experiment, as: c}]}  # ... or present
+    where:
+      - {var: sample, op: differs, other: control_sample}           # two bound records: same or differs
+    group_by: [species]                                             # one result per group, not per row
+    aggregate:
+      - {fn: count_distinct, var: source, as: sources}              # count, count_distinct, collect, min, max
+      - {fn: min, var: source, prop: year, as: first_year}          # min/max: a plain number, or a value in `unit`
+    having: [{prop: sources, op: ge, value: 3}]
+    order_by: [{prop: sources, desc: true}]                         # a grouped plan orders and limits its groups
+
+A step's ``edge`` may list alternatives (``[SUPPORTS, TESTS]``: any of them) and its ``direction`` be ``both`` (a link
+either way: COMPETES_WITH, COMPARED_WITH). A step whose ``as`` names a variable already bound is a join: it keeps a row only when the record it reaches is that
+variable's (an optional one keeps the row as it is). A path step (``hops``: a number, or ``{min, max}``, max at most
+:data:`HOPS_MAX`, :data:`HOPS_DEFAULT_MAX` when not given) follows its edge type min to max times in its direction,
+through intermediate records of any label or of its ``via`` label, and binds each record it reaches once, with the
+links of the first, shortest, walk that reaches it (cited as one step's link is; the row's ``paths`` gives the number of
+links and the records passed); ``{min: 1}`` and the variable it starts from as ``as`` find the records on a loop. A
+pattern step (``exists`` or ``absent``: a list of steps, from the pattern's ``from``) keeps a row when its steps match
+from the row (exists) or match nothing (absent); what it binds is its own, a step of it that names a variable bound
+outside closes on it (a correlated pattern), and its records are not cited. An absence is decided only when every
+comparison its steps needed could be made: a row whose pattern found nothing because a value is missing or not
+comparable is left out (``absence_undecided``), never taken as an absence. ``group_by`` (variables or
+``variable.property``) turns the rows into groups (``groups``: each group's key, the names of its records, its
+``rows`` and every aggregate; with ``evidence``, the ``evidence_sources`` its rows cite and the earliest year), filtered by
+``having`` and ordered and limited by ``order_by`` and ``limit``: ``count`` counts rows (one per combination of bound
+records), ``count_distinct`` a variable's records, ``collect`` lists them, ``min`` and ``max`` give a property's
+smallest or largest number over the group's distinct records with the record it comes from (a plain number, or a value
+in the aggregate's ``unit`` as filters read one: never converted, a one-sided bound never read as its number, what is
+left out counted by reason in ``left_out``).
+
 A step may bind one value entry instead of following an edge (docs/querying.md, "Results")::
 
     steps:
@@ -161,6 +201,24 @@ from .util import ScaleError, load_doc
 SHARED_KINDS = {"ChemicalSpecies", "Reaction", "Material", "Person", "Institution", "Source", "Dataset"}
 OPS = {"eq", "ne", "in", "contains", "lt", "le", "gt", "ge", "exists", "missing", "matches"}
 NUMERIC_OPS = {"lt", "le", "gt", "ge"}
+# a plan-level filter that compares two bound variables' records: {var: a, op: same | differs, other: b}
+VAR_OPS = {"same", "differs"}
+# a step that tests a sub-pattern from a bound variable without binding anything: {from: x, exists: [steps]} keeps the
+# rows whose sub-pattern matches, {from: x, absent: [steps]} the rows whose sub-pattern does not
+PATTERNS = ("exists", "absent")
+# the keys the engine reads, and those that only describe a plan; any other is named in the limitations, never
+# silently read as nothing (a plan asking for `distinct` or `count` gets rows, and is told so)
+PLAN_KEYS = {"match", "steps", "where", "return", "evidence", "evidence_vars", "order_by", "limit", "text",
+             "published_before", "include_retracted", "own_work_only", "as_of", "comparison", "convert", "group_by",
+             "aggregate", "having", "join"}
+PLAN_NOTES = {"question", "description", "note", "notes", "id", "title", "use_case", "expected", "kind"}
+HOPS_MAX = 256                          # a path step follows at most this many links (hops: {min, max})
+HOPS_DEFAULT_MAX = 32
+# what an aggregate computes over the rows of a group (group_by)
+AGGREGATES = {"count", "count_distinct", "min", "max", "collect"}
+COLLECTED = 200                         # a collect lists at most this many ids (and says how many it has)
+GROUP_FIELDS = ("key", "names", "rows", "left_out", "evidence_sources", "evidence_source_count", "earliest_source_year",
+                "source_status", "second_hand_rows")
 # ECO "author statement supported by traceable reference" and its child "… used in manual assertion": a source
 # reporting another work's result
 SECOND_HAND_ECO = {"ECO:0000033", "ECO:0000304"}
@@ -293,9 +351,11 @@ class Graph:
         n = self.nodes.get(nid)
         return bool(n) and (n["label"] == label or label in (self.spec["nodes"].get(n["label"], {}).get("ancestors") or []))
 
-    def edge_types(self, edge: str) -> set:
+    def edge_types(self, edge: str | list) -> set:
         """An edge type and every edge type that specializes it, at any depth: a step on CONTROL_FOR follows
-        DARK_CONTROL_FOR links too, as ``to: Experiment`` binds a CatalyticTest."""
+        DARK_CONTROL_FOR links too, as ``to: Experiment`` binds a CatalyticTest. A list of types: each of them."""
+        if isinstance(edge, list):
+            return set().union(*(self.edge_types(e) for e in edge))
         cache = self.__dict__.setdefault("_edge_types", {})
         if edge not in cache:
             out, grew = {edge}, True
@@ -969,13 +1029,91 @@ ENTRY_PROPS = ("value", "kind")     # what a filter, a return or a ranking reads
 
 
 def step_kind(st: dict) -> str:
-    """``edge`` (follow links), ``entries`` (bind one value entry of a record's property) or ``field`` (follow a field
-    of a bound entry to the record it names)."""
-    kinds = [k for k in ("edge", "entries", "field") if k in st]
+    """``edge`` (follow links, once or along a path of them: ``hops``), ``entries`` (bind one value entry of a record's
+    property), ``field`` (follow a field of a bound entry to the record it names) or ``pattern`` (``exists`` or
+    ``absent``: test a sub-pattern of steps from a bound variable, binding nothing)."""
+    kinds = [k for k in ("edge", "entries", "field") + PATTERNS if k in st]
     if len(kinds) != 1:
-        raise ScaleError(f"a step follows an edge, binds entries or follows a field (one of edge, entries, field), not "
-                         f"{kinds or 'none'}: {st}")
-    return kinds[0]
+        raise ScaleError(f"a step follows an edge, binds entries, follows a field or tests a sub-pattern (one of edge, "
+                         f"entries, field, exists, absent), not {kinds or 'none'}: {st}")
+    return "pattern" if kinds[0] in PATTERNS else kinds[0]
+
+
+def sub_steps(st: dict) -> list:
+    """The steps of a pattern step (``exists`` or ``absent``)."""
+    inner = st.get("exists") if "exists" in st else st.get("absent")
+    return inner if isinstance(inner, list) else []
+
+
+def flat_steps(steps: Any) -> list[dict]:
+    """Every step of a plan, a pattern step's own steps after it, at any depth: what the plan checks read (labels,
+    filters, schema gaps). The variables a pattern's steps bind are its own; a pattern's step that names a variable
+    bound outside it closes on that record (a join)."""
+    out = []
+    for st in steps or []:
+        out.append(st)
+        if isinstance(st, dict) and any(k in st for k in PATTERNS):
+            out += flat_steps(sub_steps(st))
+    return out
+
+
+def fill_from(steps: list, root: str, default: str | None = None) -> None:
+    """Give a pattern's steps that name no ``from`` the pattern's variable (a pattern without ``from`` starts from the
+    variable of the steps around it); a step outside a pattern starts from the root as it always did."""
+    default = default or root
+    for st in steps or []:
+        if not isinstance(st, dict):
+            continue
+        if any(k in st for k in PATTERNS):
+            st.setdefault("from", default)
+            fill_from(sub_steps(st), root, st["from"])
+        elif default != root:
+            st.setdefault("from", default)
+
+
+def node_steps(plan: dict) -> list[dict]:
+    """The steps that bind a variable (every step but a pattern step), a pattern's own included."""
+    return [st for st in flat_steps(plan.get("steps")) if step_kind(st) != "pattern"]
+
+
+DIRECTIONS = ("out", "in", "both")
+
+
+def edge_names(st: dict) -> list[str]:
+    """The edge types a step follows: ``edge`` is one type or a list of alternatives (any of them)."""
+    e = st.get("edge")
+    return list(e) if isinstance(e, list) else [e] if e is not None else []
+
+
+def edge_label(st: dict) -> str | None:
+    """The one edge type whose properties a step's edge_where reads, or None when it follows alternatives."""
+    names = edge_names(st)
+    return names[0] if len(names) == 1 else None
+
+
+def links_from(g: "Graph", nid: str, direction: str) -> list[tuple[dict, str]]:
+    """(link, the record at its other end) for a record's links in a direction: out, in, or both (a link to itself
+    once)."""
+    out = [(e, e["target"]) for e in g.out.get(nid, [])] if direction in ("out", "both") else []
+    inc = [(e, e["source"]) for e in g.inc.get(nid, []) if not (direction == "both" and e["source"] == e["target"])] \
+        if direction in ("in", "both") else []
+    return sorted(out + inc, key=lambda x: (x[0]["id"], x[1]))
+
+
+def hops_of(st: dict) -> tuple[int, int] | None:
+    """A path step's (min, max) links, or None for a step that follows one link. ``hops: 3`` is exactly three, ``hops:
+    {min: 1, max: 6}`` one to six, ``{min: 1}`` one to :data:`HOPS_DEFAULT_MAX`."""
+    h = st.get("hops")
+    if h is None:
+        return None
+    if isinstance(h, bool) or not isinstance(h, (int, dict)):
+        raise ScaleError(f"the step {st.get('as')}: hops is a whole number or {{min, max}}, not {h!r}")
+    lo, hi = (h, h) if isinstance(h, int) else (h.get("min", 1), h.get("max", HOPS_DEFAULT_MAX))
+    if any(isinstance(x, bool) or not isinstance(x, int) for x in (lo, hi)) or not 0 <= lo <= hi or hi < 1 \
+            or hi > HOPS_MAX:
+        raise ScaleError(f"the step {st.get('as')}: hops is {{min, max}} with 0 <= min <= max, 1 <= max <= {HOPS_MAX}, "
+                         f"not {h!r}")
+    return lo, hi
 
 
 def _entry_def(spec: dict, prop: str) -> dict | None:
@@ -1008,10 +1146,10 @@ def _variables(plan: dict) -> tuple[dict[str, str | None], dict[str, str]]:
     has the label :data:`ENTRY`."""
     labels = {plan["match"]["as"] if "as" in plan["match"] else "self": plan["match"].get("label")}
     edge_vars: dict[str, str] = {}
-    for st in plan.get("steps") or []:
+    for st in node_steps(plan):
         labels[st["as"]] = ENTRY if step_kind(st) == "entries" else st.get("to")
         if st.get("edge_as") and step_kind(st) == "edge":
-            edge_vars[st["edge_as"]] = st["edge"]
+            edge_vars[st["edge_as"]] = edge_label(st)
         elif st.get("edge_as") and step_kind(st) == "field" and st.get("link"):
             edge_vars[st["edge_as"]] = st["link"]
     return labels, edge_vars
@@ -1019,7 +1157,7 @@ def _variables(plan: dict) -> tuple[dict[str, str | None], dict[str, str]]:
 
 def entry_vars(plan: dict) -> dict[str, dict]:
     """The variables entries steps bind, with their steps."""
-    return {st["as"]: st for st in plan.get("steps") or [] if step_kind(st) == "entries"}
+    return {st["as"]: st for st in node_steps(plan) if step_kind(st) == "entries"}
 
 
 def _filters(plan: dict) -> list[tuple[dict, str | None, bool]]:
@@ -1027,13 +1165,16 @@ def _filters(plan: dict) -> list[tuple[dict, str | None, bool]]:
     labels, edge_vars = _variables(plan)
     root = plan["match"].get("as", "self")
     out = [(f, plan["match"].get("label"), False) for f in plan["match"].get("where") or []]
-    for st in plan.get("steps") or []:
+    for st in node_steps(plan):
         out += [(f, labels[st["as"]], False) for f in st.get("where") or []]
-        out += [(f, st["edge"], True) for f in st.get("edge_where") or []] if step_kind(st) == "edge" else []
+        out += [(f, name, True) for f in st.get("edge_where") or [] for name in edge_names(st)] \
+            if step_kind(st) == "edge" else []
         out += [(f, st["link"], True) for f in st.get("edge_where") or []] \
             if step_kind(st) == "field" and st.get("link") else []
     for f in plan.get("where") or []:
         var = f.get("var", root)
+        if f.get("op") in VAR_OPS:          # compares two records, reads no property
+            continue
         if var in edge_vars and var not in labels:
             out.append((f, edge_vars[var], True))
         else:
@@ -1054,11 +1195,39 @@ def _check_steps(plan: dict, spec: dict, qc: quantities.Contracts | None) -> Non
     declare); a field step follows a field that names a record (:data:`results.REF_FIELDS`) from a variable an entries
     step binds; an edge step never starts from an entry."""
     labels, edge_vars = _variables(plan)
-    entries = entry_vars(plan)
-    for st in plan.get("steps") or []:
-        kind, src = step_kind(st), st.get("from", plan["match"].get("as", "self"))
+    root = plan["match"].get("as", "self")
+    scoped: list[tuple[dict, str, set, dict]] = []     # (step, its from, the variables bound before it, entries bound)
+
+    def scope(steps: list, bound: set, ents: dict, default: str) -> None:
+        """Each step with what is bound where it stands: a pattern sees the variables bound before it and keeps its
+        own to itself (two sibling patterns may bind one name each)."""
+        for st in steps:
+            src = st.get("from", default)
+            if src not in bound:
+                raise ScaleError(f"a step starts from {src!r}, which is not bound where it stands (bound: "
+                                 f"{', '.join(sorted(bound))}; a variable bound inside an exists or absent pattern is "
+                                 "the pattern's own)")
+            if step_kind(st) == "pattern":
+                scope(sub_steps(st), set(bound), dict(ents), src)
+                continue
+            scoped.append((st, src, set(bound), dict(ents)))
+            bound.add(st["as"])
+            if st.get("edge_as"):
+                bound.add(st["edge_as"])
+            if step_kind(st) == "entries":
+                ents[st["as"]] = st
+    scope(plan.get("steps") or [], {root}, {}, root)
+    for st, src, bound, entries in scoped:
+        kind = step_kind(st)
+        if st["as"] in bound and kind != "edge":
+            raise ScaleError(f"the {kind} step {st['as']}: {st['as']} is already bound; only an edge step closes on a bound "
+                             "variable (a join: the record it reaches must be that one)")
+        if kind == "edge" and hops_of(st) and (st.get("edge_as") or st.get("edge_where")):
+            raise ScaleError(f"the path step {st['as']} (hops) follows several links: it takes no edge_as or edge_where")
+        if kind == "edge" and st.get("via") is not None and not hops_of(st):
+            raise ScaleError(f"the step {st['as']}: via names the label of a path's intermediate records; it needs hops")
         if kind == "edge" and src in entries:
-            raise ScaleError(f"the step {st['edge']} from {src}: {src} is a value entry, which has no links; follow one of "
+            raise ScaleError(f"the step {'|'.join(edge_names(st))} from {src}: {src} is a value entry, which has no links; follow one of "
                              f"its fields with a field step ({', '.join(results.REF_FIELDS)})")
         if kind == "entries":
             stray = sorted(set(st) & {"to", "edge_where", "edge_as", "direction"})
@@ -1136,20 +1305,68 @@ def check_plan_shape(plan: Any) -> None:
             raise bad(f"match.{k} is text", m[k])
     objects("where", m.get("where"), "match.")
     steps = plan.get("steps")
-    if steps is not None and not (isinstance(steps, list) and all(isinstance(st, dict) for st in steps)):
-        raise bad('steps is a list of objects (e.g. {"from": "test", "edge": "USES_CATALYST", "to": "CatalystSample", '
-                  '"as": "sample"})', steps)
-    for i, st in enumerate(steps or []):
-        if not isinstance(st.get("as"), str) or not st["as"].strip():
-            raise bad(f"steps[{i}] names the variable it binds in as (text)", st)
-        for k in ("from", "edge", "to", "field", "edge_as", "link"):
-            if st.get(k) is not None and not isinstance(st[k], str):
-                raise bad(f"steps[{i}].{k} is text", st[k])
-        objects("where", st.get("where"), f"steps[{i}].")
-        objects("edge_where", st.get("edge_where"), f"steps[{i}].")
+
+    def check_steps(steps: Any, where: str) -> None:
+        if steps is not None and not (isinstance(steps, list) and all(isinstance(st, dict) for st in steps)):
+            raise bad(f'{where} is a list of objects (e.g. {{"from": "test", "edge": "USES_CATALYST", "to": '
+                      '"CatalystSample", "as": "sample"})', steps)
+        for i, st in enumerate(steps or []):
+            at = f"{where}[{i}]"
+            pats = [k for k in PATTERNS if k in st]
+            if pats:
+                inner = st.get(pats[0])
+                if len(pats) > 1 or not isinstance(inner, list) or not inner:
+                    raise bad(f"{at} tests one sub-pattern: exists or absent, a non-empty list of steps (e.g. "
+                              '{"from": "catalyst", "absent": [{"from": "catalyst", "edge": "HAS_COMPONENT", "to": '
+                              '"ChemicalSpecies", "as": "x", "where": [{"prop": "formula", "op": "eq", "value": "Cu"}]}]})', st)
+                stray = sorted(set(st) - {"from", "exists", "absent", "note"})
+                if stray:
+                    raise bad(f"{at} tests a sub-pattern and binds nothing: it takes from and {pats[0]} only, not "
+                              f"{', '.join(stray)}", st)
+                if st.get("from") is not None and not isinstance(st["from"], str):
+                    raise bad(f"{at}.from is text", st["from"])
+                check_steps(inner, f"{at}.{pats[0]}")
+                continue
+            if not isinstance(st.get("as"), str) or not st["as"].strip():
+                raise bad(f"{at} names the variable it binds in as (text)", st)
+            for k in ("from", "to", "field", "edge_as", "link", "via"):
+                if st.get(k) is not None and not isinstance(st[k], str):
+                    raise bad(f"{at}.{k} is text", st[k])
+            e = st.get("edge")
+            if e is not None and not (isinstance(e, str) or (isinstance(e, list) and e and all(isinstance(x, str) for x in e))):
+                raise bad(f"{at}.edge is an edge type, or a non-empty list of them (any of them)", e)
+            if st.get("direction") is not None and st["direction"] not in DIRECTIONS:
+                raise bad(f"{at}.direction is out, in or both", st["direction"])
+            objects("where", st.get("where"), f"{at}.")
+            objects("edge_where", st.get("edge_where"), f"{at}.")
+            if st.get("hops") is not None:
+                hops_of(st)
+
+    check_steps(steps, "steps")
     objects("where", plan.get("where"))
-    every = list(m.get("where") or []) + list(plan.get("where") or []) \
-        + [f for st in steps or [] for k in ("where", "edge_where") for f in st.get(k) or []]
+    for f in plan.get("where") or []:
+        if f.get("op") in VAR_OPS and not (isinstance(f.get("other"), str) and f["other"].strip()
+                                           and isinstance(f.get("var"), str) and "prop" not in f):
+            raise bad(f"the filter with op {f.get('op')} compares two variables' records: var and other name them, "
+                      "and it reads no prop (e.g. {\"var\": \"sample\", \"op\": \"differs\", \"other\": \"control_sample\"})", f)
+    gb = plan.get("group_by")
+    if gb is not None and not (isinstance(gb, list) and gb and all(isinstance(x, str) and x.strip() for x in gb)):
+        raise bad('group_by is a non-empty list of variables or variable.property texts (e.g. ["species"])', gb)
+    agg = plan.get("aggregate")
+    objects("aggregate", agg)
+    objects("having", plan.get("having"))
+    if (agg or plan.get("having")) and not gb:
+        raise bad("aggregate and having summarize the rows of each group: they need group_by", plan.get("aggregate"))
+    for a in agg or []:
+        if a.get("fn") not in AGGREGATES or not isinstance(a.get("as"), str) or not a["as"].strip():
+            raise bad(f"an aggregate is {{fn, as}} with fn one of {sorted(AGGREGATES)} (count needs nothing else; "
+                      "count_distinct and collect name a var; min and max a var and prop, with a unit for a value) ", a)
+        if a["fn"] != "count" and not isinstance(a.get("var"), str):
+            raise bad(f"the aggregate {a['as']} ({a['fn']}) names the variable it reads in var", a)
+        if a["fn"] in ("min", "max") and not isinstance(a.get("prop"), str):
+            raise bad(f"the aggregate {a['as']} ({a['fn']}) names the property it reads in prop", a)
+    every = list(m.get("where") or []) + [f for f in plan.get("where") or [] if f.get("op") not in VAR_OPS] \
+        + [f for st in flat_steps(steps) if isinstance(st, dict) for k in ("where", "edge_where") for f in st.get(k) or []]
     for f in every:
         if f.get("op") == "in" and not isinstance(f.get("value"), list):
             raise bad(f"the filter on {f.get('prop')} with op in takes a list as its value (e.g. [\"Cu\", \"Zn\"])",
@@ -1285,6 +1502,8 @@ def schema_gaps(plan: dict, spec: dict, values: bool = False) -> list[str]:
     (eq, in or contains; compared as eq compares, ignoring case): a document of that schema cannot state it, so the
     plan's answer would be a schema gap, not an absence (``scale trace-ai`` reads its plans so)."""
     gaps = []
+    plan = copy.deepcopy(plan)
+    fill_from(plan.get("steps") or [], plan["match"].get("as", "self"))
     labels = {plan["match"]["as"] if "as" in plan["match"] else "self": plan["match"].get("label")}
     edge_vars: dict[str, str] = {}
 
@@ -1348,10 +1567,13 @@ def schema_gaps(plan: dict, spec: dict, values: bool = False) -> list[str]:
     ml = plan["match"].get("label")
     if ml and ml not in spec["nodes"]:
         gaps.append(f"label {ml} is not declared")
-    for st in plan.get("steps") or []:
+    for st in node_steps(plan):
         kind = step_kind(st)
-        if kind == "edge" and st["edge"] not in spec["edges"]:
-            gaps.append(f"edge type {st['edge']} is not declared")
+        if kind == "edge" and st.get("via") and st["via"] not in spec["nodes"]:
+            gaps.append(f"label {st['via']} is not declared")
+        for name in edge_names(st) if kind == "edge" else []:
+            if name not in spec["edges"]:
+                gaps.append(f"edge type {name} is not declared")
         if kind != "entries" and st.get("to") and st["to"] not in spec["nodes"]:
             gaps.append(f"label {st['to']} is not declared")
         if kind == "entries":
@@ -1364,7 +1586,7 @@ def schema_gaps(plan: dict, spec: dict, values: bool = False) -> list[str]:
             gaps.append(f"edge type {st['link']} is not declared")
         labels[st["as"]] = ENTRY if kind == "entries" else st.get("to")
         if st.get("edge_as") and kind == "edge":
-            edge_vars[st["edge_as"]] = st["edge"]
+            edge_vars[st["edge_as"]] = edge_label(st)
         elif st.get("edge_as") and kind == "field" and st.get("link"):
             edge_vars[st["edge_as"]] = st["link"]
         for f in st.get("where") or []:
@@ -1372,14 +1594,16 @@ def schema_gaps(plan: dict, spec: dict, values: bool = False) -> list[str]:
                 gaps.append(f"{where_of(labels[st['as']], f['prop'])} is not declared")
             else:
                 value_gap(labels[st["as"]], f)
-        link = st.get("edge") if kind == "edge" else st.get("link")
-        for f in st.get("edge_where") or []:
-            if link in spec["edges"] and not has_prop(link, f["prop"], edge=True):
-                gaps.append(f"{link}.{parse_path(f['prop'])[0]} is not declared")
-            elif link in spec["edges"]:
-                value_gap(link, f, edge=True)
+        for link in (edge_names(st) if kind == "edge" else [st.get("link")]):
+            for f in st.get("edge_where") or []:      # with alternatives, each of them must declare what is read
+                if link in spec["edges"] and not has_prop(link, f["prop"], edge=True):
+                    gaps.append(f"{link}.{parse_path(f['prop'])[0]} is not declared")
+                elif link in spec["edges"]:
+                    value_gap(link, f, edge=True)
     for f in (plan.get("where") or []) + (plan["match"].get("where") or []):
         var = f.get("var", plan["match"].get("as", "self"))
+        if f.get("op") in VAR_OPS:                          # compares two records, reads no property
+            continue
         if var in edge_vars and var not in labels:          # a filter on a link bound by edge_as
             if not has_prop(edge_vars[var], f["prop"], edge=True):
                 gaps.append(f"{edge_vars[var]}.{parse_path(f['prop'])[0]} is not declared")
@@ -1389,7 +1613,9 @@ def schema_gaps(plan: dict, spec: dict, values: bool = False) -> list[str]:
             gaps.append(f"{where_of(labels.get(var), f['prop'])} is not declared")
         else:
             value_gap(labels.get(var), f)
-    for r in plan.get("return") or []:
+    reads = [k for k in plan.get("group_by") or [] if isinstance(k, str)] \
+        + [f"{a.get('var')}.{a['prop']}" for a in plan.get("aggregate") or [] if isinstance(a, dict) and a.get("prop")]
+    for r in list(plan.get("return") or []) + reads:
         var, _, prop = r.partition(".")
         if var in edge_vars:
             if prop and not has_prop(edge_vars[var], prop, edge=True):
@@ -1406,7 +1632,8 @@ def unfiltered(plan: dict) -> bool:
     if m.get("id") or m.get("where") or plan.get("where") or plan.get("text") or plan.get("published_before") \
             or plan.get("own_work_only"):
         return False
-    return all(st.get("optional") and not st.get("where") and not st.get("edge_where") for st in plan.get("steps") or [])
+    return all(st.get("optional") and not st.get("where") and not st.get("edge_where") and not any(k in st for k in PATTERNS)
+               for st in plan.get("steps") or [])
 
 
 def _eco(t: Any) -> str:
@@ -1418,6 +1645,56 @@ def _eco(t: Any) -> str:
 def _eco_text(t: str) -> str:
     m = re.search(r"ECO[:_](\d{7})", t)
     return f"ECO:{m.group(1)}" if m else t
+
+
+def _check_grouping(plan: dict, declared: set, edge_vars: set) -> None:
+    """A grouped plan's errors: a group key, an aggregate's variable or a having, order_by name the plan does not
+    declare; two aggregates of one name; a comparison: scientific plan (its groups are its own: run it apart)."""
+    if plan.get("comparison") == "scientific":
+        raise ScaleError("group_by summarizes rows as reported; a comparison: scientific plan groups its rows by unit and "
+                         "context itself: run the scientific comparison without group_by, and count apart")
+    keys = []
+    for k in plan["group_by"]:
+        var = k.partition(".")[0]
+        if var not in declared:
+            raise ScaleError(f"group_by names {k!r}, whose variable {var!r} neither match nor a step declares "
+                             f"(declared: {', '.join(sorted(declared))})")
+        keys.append(k)
+    names = []
+    for a in plan.get("aggregate") or []:
+        if a["fn"] != "count" and a["var"] not in declared:
+            raise ScaleError(f"the aggregate {a['as']} reads {a['var']!r}, which neither match nor a step declares")
+        if a["fn"] in ("min", "max") and a.get("unit") is not None and not (isinstance(a["unit"], str) and a["unit"].strip()):
+            raise ScaleError(f"the aggregate {a['as']} states its unit as {a['unit']!r}: a unit is text")
+        if a["as"] in names or a["as"] in keys or a["as"] in GROUP_FIELDS or a["as"].endswith("_total"):
+            raise ScaleError(f"two columns of the grouped result are named {a['as']!r} (a group's own fields: "
+                             f"{', '.join(GROUP_FIELDS)}, and <collect>_total)")
+        names.append(a["as"])
+    for h in plan.get("having") or []:
+        if h.get("prop") not in names:
+            raise ScaleError(f"having filters an aggregate by its name (one of {names}), not {h.get('prop')!r}")
+        if h.get("op", "eq") not in {"eq", "ne", "lt", "le", "gt", "ge", "in"}:
+            raise ScaleError(f"having compares an aggregate with eq, ne, lt, le, gt, ge or in, not {h.get('op')!r}")
+        want = h.get("value")
+        number_ = lambda x: _is_number(x) and not isinstance(x, bool)       # noqa: E731
+        if not (all(number_(x) for x in want) and want if h.get("op") == "in" and isinstance(want, list) else
+                h.get("op") != "in" and number_(want)):
+            raise ScaleError(f"having on {h.get('prop')} compares it with a number (in: a non-empty list of numbers), not "
+                             f"{want!r}")
+        fn = next(a["fn"] for a in plan.get("aggregate") or [] if a["as"] == h["prop"])
+        if fn == "collect":
+            raise ScaleError(f"having on {h['prop']}: a collect is a list of records; filter its count_distinct instead")
+    for ob in plan.get("order_by") or []:
+        if ob.get("prop") not in names + keys:
+            raise ScaleError(f"a grouped plan orders its groups by an aggregate or a group key (one of {names + keys}), "
+                             f"not {ob.get('prop')!r}")
+
+
+def _key_value(v: Any) -> Any:
+    """A group key as text, number or null: a value object or a list as its canonical JSON."""
+    if v is None or isinstance(v, (str, int, float, bool)):
+        return v
+    return json.dumps(v, sort_keys=True, ensure_ascii=False, default=str)
 
 
 # ------------------------------------------------------------------------------------------ execution
@@ -1460,19 +1737,26 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         raise ScaleError("a plan needs match.label or match.id")
     root = m.get("as", "self")
     steps = plan.get("steps") or []
+
+    fill_from(steps, root)
     edge_vars = {st["edge_as"] for st in steps if st.get("edge_as")} - {root} - {st.get("as") for st in steps}
-    declared = {root} | {st.get("as") for st in steps} | edge_vars
+    declared = {root} | {st.get("as") for st in steps if st.get("as")} | edge_vars
     optional = {st.get("as") for st in steps if st.get("optional")} | {st.get("edge_as") for st in steps if st.get("optional")}
     for f in plan.get("where") or []:
-        if f.get("var", root) not in declared:
-            raise ScaleError(f"where names the variable {f.get('var')!r}, which neither match nor a step declares "
-                             f"(declared: {', '.join(sorted(str(v) for v in declared))})")
+        for v in (f.get("var", root), *([f["other"]] if f.get("op") in VAR_OPS else [])):
+            if v not in declared:
+                raise ScaleError(f"where names the variable {v!r}, which neither match nor a step declares "
+                                 f"(declared: {', '.join(sorted(str(x) for x in declared))}; a variable bound inside an "
+                                 "exists or absent pattern is the pattern's own)")
+    grouped = bool(plan.get("group_by"))
+    if grouped:
+        _check_grouping(plan, declared, edge_vars)
     check_plan(plan, spec)
     cmp = Comparison(plan, spec, g)
     base = {"question": plan.get("question"), "plan": plan, "graph_id": doc["graph"].get("graph_id"),
             "schema_version": doc["graph"].get("schema_version"), "graph_sha256": g.digest}
-    link_types = list(dict.fromkeys(st["edge"] if "edge" in st else st["link"] for st in steps
-                                    if "edge" in st or ("field" in st and st.get("link"))))
+    link_types = list(dict.fromkeys(x for st in node_steps(plan) if "edge" in st or ("field" in st and st.get("link"))
+                                    for x in (edge_names(st) if "edge" in st else [st["link"]])))
     as_of = embargo_day(plan.get("as_of"), pgraph.embargo_today())    # the day an embargo is read on (one clock)
     access = g.access(as_of)                        # the whole document's: no part of an answer is more open
     gaps = schema_gaps(plan, spec)
@@ -1613,17 +1897,123 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         mbound: dict = {}
         if apply(g.nodes[nid], m.get("where"), nid,
                  lambda f, why, nid=nid: exclude({"record": nid, "filter": f, "reason": why}), tags, root, mbound):
-            rows.append({root: nid, "_links": [], "_edges": {}, "_cmp": tags, "_bound": mbound, "_entries": {}})
+            rows.append({root: nid, "_links": [], "_edges": {}, "_cmp": tags, "_bound": mbound, "_entries": {}, "_paths": {}})
     stages.append({"kind": "match", **({"label": m["label"]} if m.get("label") else {"id": m["id"]}),
                    "rows_in": len(cands), "rows_out": len(rows)})
 
-    for st in steps:
+    cut: Counter = Counter()                # path steps whose walks stopped at their max with records further along
+
+    def walk(start: str, st: dict, span: tuple[int, int]) -> list[tuple[str, list[str]]]:
+        """The records a path step reaches from ``start`` by ``min`` to ``max`` links of its edge type (and the types
+        that specialize it), in its direction, through intermediate records of its ``via`` label when it names one:
+        each record once, with the links of the first, shortest, walk that reaches it (a walk may pass a record twice,
+        so a record on a loop reaches itself). Every link of the walk is cited, as a one-link step's is."""
+        lo, hi = span
+        types, direction, via = g.edge_types(edge_names(st)), st.get("direction", "out"), st.get("via")
+
+        def level(frontier: dict[str, list[str]], k: int) -> dict[str, list[str]]:
+            nf: dict[str, list[str]] = {}
+            for x in sorted(frontier):
+                if k > 1 and via and not g.is_a(x, via):        # an intermediate record of another label: no further
+                    continue
+                for e, y in links_from(g, x, direction):
+                    if e["type"] in types:
+                        nf.setdefault(y, frontier[x] + [e["id"]])
+            return nf
+        found: dict[str, list[str]] = {start: []} if lo == 0 else {}
+        frontier: dict[str, list[str]] = {start: []}
+        last: dict[frozenset, int] = {}     # a level's set of records -> the level it was last seen at
+        for k in range(1, hi + 1):
+            frontier = level(frontier, k)
+            if k >= lo:
+                for y, path in frontier.items():
+                    found.setdefault(y, path)
+            key = frozenset(frontier)
+            if not frontier or last.get(key, -1) >= lo:     # nothing further, or the levels repeat from here on
+                break
+            last[key] = k
+        else:
+            if frontier and any(y not in found for y in level(frontier, hi + 1)):
+                cut[st["as"]] += 1
+        return sorted(found.items())
+
+    drop_retracted = bool(g.life) and not plan.get("include_retracted")
+    retracted_witnesses = [0]               # pattern matches left aside: what they add rests only on retracted sources
+
+    def retracted_only(row: dict, sst: dict) -> bool:
+        """Whether what a pattern's step added to a row (its new links, and the record it reached unless a shared kind)
+        rests only on retracted or withdrawn sources: such a witness does not count, as such a row is left out."""
+        items = [(lid, ev) for lid in row["_links"][row.get("_wn", 0):]
+                 for ev in link_by_id[lid]["props"].get("evidence") or []]
+        nid = row.get(sst["as"]) if step_kind(sst) in ("edge", "field") else None
+        if isinstance(nid, str) and nid in g.nodes and g.nodes[nid]["label"] not in SHARED_KINDS:
+            items += [(nid, ev) for ev in g.nodes[nid]["props"].get("evidence") or []]
+        items = [(rid, ev) for rid, ev in items if isinstance(ev, dict)]
+        return bool(items) and all(lifecycle.status_of(g.life, ev.get("source")) in lifecycle.RETRACTED
+                                   or lifecycle.retracted_by(g.life, g.inclusion, rid, ev.get("source"))
+                                   for rid, ev in items)
+
+    def pattern(rows: list[dict], st: dict, nested: bool = False) -> tuple[list[dict], dict]:
+        """A pattern step: each row is kept when its sub-pattern matches (exists) or does not (absent). Nothing the
+        sub-pattern binds stays in the row. A match is decided as soon as one is found; no match is decided only when
+        nothing could have matched: when any candidate on the way could not be compared (a value missing, in another
+        unit, a bound), at any step and in a nested pattern too, the pattern is undecided, and a row whose pattern is
+        undecided is left out (absent: reason absence_undecided) or counted (exists: rows_not_evaluated), never taken
+        as an absence. What a match adds must not rest only on retracted sources, unless the plan includes them.
+        Matches that bind the same records are one (parallel links never multiply the work)."""
+        neg = "absent" in st
+        src = st.get("from", root)
+        left: Counter = Counter()
+        seen: set = set()
+        kept, undecided = [], 0
+        for row in rows:
+            cur, unknown = [row], False
+            for sst in sub_steps(st):
+                for r in cur:
+                    r["_wn"] = len(r["_links"])
+                nxt_, sstage = expand(cur, sst, (left, seen))
+                unknown = unknown or bool(sstage.get("_missed"))
+                if drop_retracted and step_kind(sst) != "pattern":
+                    sound = [r for r in nxt_ if not retracted_only(r, sst)]
+                    retracted_witnesses[0] += len(nxt_) - len(sound)
+                    nxt_ = sound
+                once: dict = {}
+                for r in nxt_:              # one witness per binding of the pattern's variables
+                    once.setdefault(tuple(sorted((k, str(v)) for k, v in r.items() if not k.startswith("_"))), r)
+                cur = list(once.values())
+                if not cur:
+                    break
+            row.pop("_wn", None)
+            if cur:
+                if not neg:
+                    kept.append(row)
+            elif unknown:
+                undecided += 1
+                if neg and not nested and row.get(src) is not None:
+                    exclude({"record": row[src], "reason": "absence_undecided (the sub-pattern found nothing, but a "
+                                                           "value it compares is missing or not comparable)"})
+            elif neg:
+                kept.append(row)
+        stage = {"kind": "absent" if neg else "exists", "from": src, "steps": len(sub_steps(st)),
+                 "rows_in": len(rows), "rows_out": len(kept)}
+        if left:
+            stage["left_out_by_reason"] = dict(sorted(left.items()))
+        if undecided:
+            stage["absence_undecided" if neg else "rows_not_evaluated"] = undecided
+            stage["_missed"] = undecided            # a pattern around this one is undecided too
+        return kept, stage
+
+    def expand(rows: list[dict], st: dict, shared: tuple[Counter, set] | None = None) -> tuple[list[dict], dict]:
+        """One step over the rows: the rows it gives and its stage. ``shared``: a pattern's counters, so that each link
+        or record is counted once per reason across the rows its sub-pattern runs on."""
+        if step_kind(st) == "pattern":
+            return pattern(rows, st, nested=shared is not None)
         nxt = []
         src = st.get("from", root)
         direction = st.get("direction", "out")
-        left: Counter = Counter()
-        seen: set = set()                   # (link or record, reason code): each counted once, however many rows
+        left, seen = shared if shared is not None else (Counter(), set())   # (link or record, reason code): once each
         missed = [False]                    # this row: a comparison on one of its links could not be made
+        span = hops_of(st) if "edge" in st else None
 
         def step_sink(f, why, rid, left=left, seen=seen, missed=missed):
             missed[0] = True
@@ -1635,24 +2025,44 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         kind = step_kind(st)
         props_ = (st["entries"] if isinstance(st["entries"], list) else [st["entries"]]) if kind == "entries" else []
         kinds = set([st["kind"]] if isinstance(st.get("kind"), str) else st.get("kind") or [])
+        missed_rows = 0                     # rows on which a candidate could not be compared, passing or not
         for row in rows:
             here = row.get(src)
             found = False
             missed[0] = False
-            if here is not None and kind == "edge":
-                edges = g.out.get(here, []) if direction == "out" else g.inc.get(here, [])
-                types = g.edge_types(st["edge"])
-                for e in sorted(edges, key=lambda e: e["id"]):
+            closes = st["as"] in row                # a join: the record the step reaches must be the one bound
+            want = row.get(st["as"])
+            if closes and want is None:
+                pass                                # it closes on a variable left unbound: nothing to reach
+            elif here is not None and kind == "edge" and span:
+                for other, path in walk(here, st, span):
+                    if (closes and other != want) or (st.get("to") and not g.is_a(other, st["to"])):
+                        continue
+                    ntags = {}
+                    nbound = {}
+                    if apply(g.nodes[other], st.get("where"), other, lambda f, why, rid=other: step_sink(f, why, rid),
+                             ntags, st["as"], nbound):
+                        via, at = [], here
+                        for lid in path[:-1]:
+                            lk = link_by_id[lid]
+                            at = lk["target"] if lk["source"] == at else lk["source"]
+                            via.append(at)
+                        nxt.append({**row, st["as"]: other, "_links": row["_links"] + path,
+                                    "_paths": {**row["_paths"], st["as"]: {"hops": len(path), "via": via}},
+                                    "_cmp": {**row["_cmp"], **ntags}, "_bound": {**row["_bound"], **nbound}})
+                        found = True
+            elif here is not None and kind == "edge":
+                types = g.edge_types(edge_names(st))
+                for e, other in links_from(g, here, direction):
                     if e["type"] not in types:
                         continue
-                    other = e["target"] if direction == "out" else e["source"]
-                    if st.get("to") and not g.is_a(other, st["to"]):
+                    if (closes and other != want) or (st.get("to") and not g.is_a(other, st["to"])):
                         continue
                     etags: dict = {}
                     ntags: dict = {}
                     ebound: dict = {}
                     if not apply(e, st.get("edge_where"), e["id"], lambda f, why, rid=e["id"]: step_sink(f, why, rid),
-                                 etags, st.get("edge_as") or st["edge"], ebound):
+                                 etags, st.get("edge_as") or "|".join(edge_names(st)), ebound):
                         continue
                     if apply(g.nodes[other], st.get("where"), other, lambda f, why, rid=other: step_sink(f, why, rid),
                              ntags, st["as"], ebound):
@@ -1742,12 +2152,15 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
                              st["as"], nbound):
                         nxt.append({**row, st["as"]: ref, "_cmp": {**row["_cmp"], **ntags}, "_bound": {**row["_bound"], **nbound}})
                         found = True
+            missed_rows += 1 if missed[0] else 0
             if not found and st.get("optional"):
-                nxt.append({**row, st["as"]: None})
-                unbound += 1
+                nxt.append(row if closes else {**row, st["as"]: None})
+                unbound += 0 if closes else 1
             elif not found and missed[0]:                   # no link passed, and one could not be compared
                 unevaluated += 1
-        stage = {"kind": "step", **({"edge": st["edge"], "direction": direction} if kind == "edge" else
+        stage = {"kind": "step", **({"edge": "|".join(edge_names(st)), "direction": direction,
+                                     **({"hops": list(span)} if span else {}), **({"via": st["via"]} if st.get("via") else {}),
+                                     **({"joins": True} if any(st["as"] in r for r in rows[:1]) else {})} if kind == "edge" else
                                     {"entries": props_, **({"of_kind": sorted(kinds)} if kinds else {})} if kind == "entries"
                                     else {"field": st["field"], **({"link": st["link"], "end": st["end"]}
                                                                     if st.get("link") else {})}),
@@ -1758,16 +2171,37 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
             stage["left_out_by_reason"] = dict(sorted(left.items()))
         if unevaluated:
             stage["rows_not_evaluated"] = unevaluated
+        if missed_rows:
+            stage["_missed"] = missed_rows
+        return nxt, stage
+
+    for st in steps:
+        rows, stage = expand(rows, st)
+        stage.pop("_missed", None)
         stages.append(stage)
-        rows = nxt
 
     if plan.get("where"):
         kept = []
         by_var: dict[str, list[dict]] = {}          # one variable's filters together: those on one path bind one entry
+        pairs = [f for f in plan.get("where") or [] if f.get("op") in VAR_OPS]
         for f in plan.get("where") or []:
-            by_var.setdefault(f.get("var", root), []).append(f)
+            if f.get("op") not in VAR_OPS:
+                by_var.setdefault(f.get("var", root), []).append(f)
+
+        def record_at(row: dict, var: str) -> Any:
+            e = row["_entries"].get(var)
+            if e is not None and row.get(var) is not None:
+                return row[var]
+            return row["_edges"].get(var) if var in edge_vars else row.get(var)
         for row in rows:
             ok = True
+            for f in pairs:     # two bound records, the same one or two: an unbound variable is neither
+                a_, b_ = record_at(row, f["var"]), record_at(row, f["other"])
+                if a_ is None or b_ is None or (a_ == b_) != (f["op"] == "same"):
+                    ok = False
+                    break
+            if not ok:
+                continue
             row["_cmp"] = dict(row["_cmp"])          # rows of one parent share none of their tags
             row["_bound"] = dict(row["_bound"])
             for var, fs in by_var.items():
@@ -2038,6 +2472,8 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
                 if e is not None and v is not None else v
         item = {"bound": bound, "links": row["_links"], "values": vals, "_cmp": dict(row.get("_cmp") or {}),
                 "_row": row}
+        if row.get("_paths"):               # a path step's walk: how many links, through which records
+            item["paths"] = row["_paths"]
         twins = {k: e["twins"] for k, e in row["_entries"].items() if e.get("twins") and row.get(k) is not None}
         if twins:                            # ordinary mode: a result that nothing tells apart from another, flagged
             ambiguous_rows += 1
@@ -2053,6 +2489,160 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
             yrs = [e["source_year"] for e in ev if e.get("source_year")]
             item["earliest_source_year"] = min(yrs) if yrs else None
         out_rows.append(item)
+
+    agg_groups: list[dict] = []
+    agg_left: Counter = Counter()           # values an aggregate could not read, by reason
+    having_undecided: list[dict] = []       # groups a having could not decide (its aggregate has no value)
+    grouped_rows = len(out_rows)
+    if grouped:
+        def record_of(it: dict, var: str) -> tuple[str | None, dict | None]:
+            row = it["_row"]
+            e = row["_entries"].get(var)
+            if e is not None and row.get(var) is not None:
+                return row[var], e["rec"]
+            nid = row["_edges"].get(var) if var in edge_vars else row.get(var)
+            if nid is None:
+                return None, None
+            return nid, (link_by_id[nid] if var in edge_vars else g.nodes[nid])
+
+        def key_of(it: dict, k: str) -> Any:
+            var, _, prop = k.partition(".")
+            nid, rec = record_of(it, var)
+            if nid is None or not prop:
+                return nid
+            return _key_value(returned(rec, prop, it["_row"]["_bound"].get((var, prop))))
+
+        def extreme(items: list[dict], a: dict, left: Counter) -> dict | None:
+            """The smallest (min) or largest (max) number of a property over the distinct records of a group: a plain
+            number when the aggregate states no unit, else a value in that unit, spelled as it is (nothing converted);
+            a one-sided bound, or a value missing, in another unit or not a number, is left out by reason. A range
+            reads its lower end for min and its upper end for max."""
+            best = None
+            seen_ids: set = set()
+            unit = a.get("unit")
+            values = []
+            for it in items:
+                nid, rec = record_of(it, a["var"])
+                keys = it["_row"]["_bound"].get((a["var"], a["prop"]))       # the entries the row's filters selected
+                if nid is None or (nid, json.dumps(keys, default=str)) in seen_ids:
+                    continue
+                seen_ids.add((nid, json.dumps(keys, default=str)))
+                v = returned(rec, a["prop"], keys)
+                values += [(nid, x) for x in v] if isinstance(v, list) and selects_entries(a["prop"]) else [(nid, v)]
+            for nid, v in values:
+                if _is_number(v) and not isinstance(v, bool):
+                    if unit is not None:
+                        left["unit_unstated"] += 1
+                        continue
+                    x, shown = float(v), v
+                elif isinstance(v, dict):
+                    why = absent_reason(v) or (None if unit is not None else "unit_unstated") or comparable(v, unit)
+                    if why is None and v.get("bound") in ("upper", "lower"):
+                        why = "one_sided_bound"
+                    lo, hi = number(v)
+                    x = (lo if lo is not None else hi) if a["fn"] == "min" else (hi if hi is not None else lo)
+                    if why is None and x is None:
+                        why = "not_a_number"
+                    if why:
+                        left[reason_code(why)] += 1
+                        continue
+                    shown = v
+                else:
+                    left["not_reported" if v is None else "not_a_number"] += 1
+                    continue
+                if best is None or (x < best[0] if a["fn"] == "min" else x > best[0]):
+                    best = (x, shown, nid)
+            if best is None:
+                return None
+            out = {"value": best[0] if not isinstance(best[1], dict) else best[1].get("value", best[0]), "record": best[2]}
+            if isinstance(best[1], dict):
+                out.update({k: best[1][k] for k in ("unit", "lower", "upper", "as_reported") if k in best[1]})
+            return out
+
+        by_key: dict[str, dict] = {}
+        for it in out_rows:
+            key = {k: key_of(it, k) for k in plan["group_by"]}
+            ks = json.dumps(key, sort_keys=True, ensure_ascii=False, default=str)
+            by_key.setdefault(ks, {"key": key, "items": []})["items"].append(it)
+        for ks, gr in sorted(by_key.items()):
+            items = gr["items"]
+            out = {"key": gr["key"]}
+            names = {k: (g.nodes[v]["props"].get("name") if isinstance(v, str) and v in g.nodes else None)
+                     for k, v in gr["key"].items() if "." not in k}
+            if any(names.values()):
+                out["names"] = {k: n for k, n in names.items() if n}
+            out["rows"] = len(items)
+            left: Counter = Counter()
+            for a in plan.get("aggregate") or []:
+                if a["fn"] == "count":
+                    out[a["as"]] = len(items)
+                elif a["fn"] in ("count_distinct", "collect"):
+                    ids = sorted({str(x) for x in (record_of(it, a["var"])[0] for it in items) if x is not None})
+                    if a["fn"] == "count_distinct":
+                        out[a["as"]] = len(ids)
+                    else:
+                        out[a["as"]] = ids[:COLLECTED]
+                        if len(ids) > COLLECTED:
+                            out[a["as"] + "_total"] = len(ids)
+                else:
+                    mine: Counter = Counter()
+                    out[a["as"]] = extreme(items, a, mine)
+                    if mine:
+                        left.update(mine)
+                        out.setdefault("left_out", {})[a["as"]] = dict(sorted(mine.items()))
+            agg_left.update(left)
+            if plan.get("evidence"):
+                srcs = sorted({x["source"] for it in items for x in it.get("evidence") or [] if x.get("source")})
+                yrs = [x["source_year"] for it in items for x in it.get("evidence") or [] if x.get("source_year")]
+                out["evidence_sources"] = srcs[:COLLECTED]
+                out["evidence_source_count"] = len(srcs)
+                out["earliest_source_year"] = min(yrs) if yrs else None
+                flags = {x["source"]: x["source_status"] for it in items for x in it.get("evidence") or []
+                         if x.get("source") and x.get("source_status") not in (None, lifecycle.UNKNOWN)}
+                if flags:                   # a retracted or corrected source a group rests on, named
+                    out["source_status"] = dict(sorted(flags.items()))
+                hand = sum(1 for it in items if it.get("second_hand"))
+                if hand:
+                    out["second_hand_rows"] = hand
+            agg_groups.append(out)
+
+        def num(x: Any) -> float | None:
+            if isinstance(x, dict):
+                x = x.get("value")
+            return float(x) if _is_number(x) and not isinstance(x, bool) else None
+        kept_groups = []
+        for gr in agg_groups:
+            ok = True
+            for h in plan.get("having") or []:
+                x, op, want = num(gr.get(h["prop"])), h.get("op", "eq"), h.get("value")
+                wants = [num(w) for w in (want if isinstance(want, list) else [want])]
+                if x is None:               # the aggregate could not be read: undecided, never a non-match
+                    ok = False
+                    having_undecided.append({"key": gr["key"], "aggregate": h["prop"],
+                                             "left_out": (gr.get("left_out") or {}).get(h["prop"]) or "no value"})
+                elif op == "in":
+                    ok = x in wants
+                else:
+                    ok = {"eq": x == wants[0], "ne": x != wants[0], "lt": x < wants[0], "le": x <= wants[0],
+                          "gt": x > wants[0], "ge": x >= wants[0]}[op]
+                if not ok:
+                    break
+            if ok:
+                kept_groups.append(gr)
+        stages.append({"kind": "group_by", "by": plan["group_by"], "rows_in": len(out_rows), "rows_out": len(kept_groups),
+                       "groups": len(agg_groups), **({"having": len(kept_groups)} if plan.get("having") else {}),
+                       **({"rows_not_evaluated": len(having_undecided)} if having_undecided else {})})
+        agg_groups = kept_groups
+        for ob in reversed(plan.get("order_by") or []):
+            def gkey(gr, ob=ob):
+                v = gr["key"].get(ob["prop"]) if ob["prop"] in gr["key"] else gr.get(ob["prop"])
+                x = num(v)
+                return (x is None, x if x is not None else 0.0, "" if x is not None else str(v))
+            agg_groups.sort(key=gkey, reverse=bool(ob.get("desc")))
+            if ob.get("desc"):              # unranked groups last, as in an ascending ranking
+                agg_groups.sort(key=lambda gr, ob=ob: num(gr["key"].get(ob["prop"]) if ob["prop"] in gr["key"]
+                                                          else gr.get(ob["prop"])) is None)
+        out_rows = []
 
     def ranked_on(it: dict, var: str, prop: str) -> tuple[dict | None, list | None]:
         """The record a ranking reads for a row's variable (a bound entry as :data:`ENTRY`), and the keys of the
@@ -2131,7 +2721,12 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         it.pop("_row", None)
     total = len(out_rows)
     out_rows = out_rows[: plan.get("limit", 200)]
-    stages.append({"kind": "limit", "rows_in": total, "rows_out": len(out_rows)})
+    if grouped:
+        total_groups = len(agg_groups)
+        agg_groups = agg_groups[: plan.get("limit", 200)]
+        stages.append({"kind": "limit", "of": "groups", "rows_in": total_groups, "rows_out": len(agg_groups)})
+    else:
+        stages.append({"kind": "limit", "rows_in": total, "rows_out": len(out_rows)})
 
     reasons = Counter(reason_code(x["reason"]) for x in excluded)
     lacking = len(excluded) - sum(reasons[r] for r in LEFT_OUT_ON_PURPOSE)      # left out for a missing or incomparable value
@@ -2141,7 +2736,7 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
     # rows a required step left out because a comparison could not be made (no link passed): like `lacking`. An
     # optional step's comparisons, and a step's on rows that pass or that later stages leave out, are only counted.
     step_rows = sum(s.get("rows_not_evaluated", 0) for s in stages)
-    if out_rows:
+    if out_rows or agg_groups:
         status = "answered"
     elif lacking or step_rows:             # the pattern reached records whose values the filters could not compare
         status = "missing_context"
@@ -2242,8 +2837,44 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
     if unresolved:
         lim.append(f"{unresolved} result{'s name' if unresolved != 1 else ' names'} no product species (unresolved_target: "
                    "the source does not identify it): kept as reported, never taken for one species.")
+    if cut:
+        lim.append(f"{sum(cut.values())} path walks ({', '.join(f'{k} {n}' for k, n in sorted(cut.items()))}) stopped at their "
+                   "max hops with records further along: raise hops.max to follow them.")
+    undecided = sum(s_.get("absence_undecided", 0) for s_ in stages)
+    if undecided:
+        lim.append(f"{undecided} rows were left out because their absent pattern could not be decided: it found nothing, "
+                   "but a value it compares is missing or not comparable (absence_undecided). An absence is stated only "
+                   "when every comparison could be made.")
+    if retracted_witnesses[0]:
+        lim.append(f"{retracted_witnesses[0]} matches of exists or absent patterns were not counted because what they add "
+                   "rests only on retracted or withdrawn sources (include_retracted: true counts them).")
+    if any(s_["kind"] in PATTERNS for s_ in stages):
+        lim.append("An exists or absent pattern tests the records as curated in this graph: what is absent here may be "
+                   "reported elsewhere or not curated. Its records are not cited: bind them with a step to cite them.")
+    if grouped:
+        counted = [a["as"] for a in plan.get("aggregate") or [] if a["fn"] == "count"]
+        lim.append("The groups summarize records of this graph, not the literature: a count counts curated records, and "
+                   "sources are not independent works (sibling patents, one group's papers)."
+                   + (f" {', '.join(counted)} counts rows, one per combination of bound records: use count_distinct on "
+                      "the variable meant to count records." if counted and len(steps) > 0 else ""))
+        if agg_left:
+            lim.append(f"{sum(agg_left.values())} values were not read by a min or max ({', '.join(f'{k} {n}' for k, n in sorted(agg_left.items()))}): "
+                       "an aggregate reads plain numbers, or values in the unit it states, spelled as it is; nothing is "
+                       "converted and a one-sided bound is never read as its number. See each group's left_out.")
+    unread = sorted(set(plan) - PLAN_KEYS - PLAN_NOTES)
+    if unread:
+        coverage["unread_plan_keys"] = unread
+        lim.insert(0, f"The plan has keys the query engine does not read, so they did nothing: {', '.join(unread)}. "
+                      f"A plan reads {', '.join(sorted(PLAN_KEYS))}.")
     lim += cmp.limitations()
     out = {}
+    if grouped:
+        out.update(groups=agg_groups, group_count=total_groups, grouped_rows=grouped_rows)
+        if having_undecided:
+            out["groups_not_evaluated"] = having_undecided[:LISTED]
+            lim.append(f"{len(having_undecided)} groups were left out because a having could not be decided: its aggregate "
+                       "has no value (see groups_not_evaluated and each group's left_out); they are neither kept nor "
+                       "taken as failing.")
     if cmp.scientific:
         lim += _comparison_limitations(groups, total, reasons, in_steps, out_rows)
         out["comparison"] = {"mode": "scientific", "groups": groups}
@@ -2389,8 +3020,16 @@ def _render_coverage(cov: dict) -> list[str]:
             what = (f"step {s['from']}.{s['field']} → {s.get('to') or 'any'} "
                     f"({s['as']}{', optional' if s.get('optional') else ''})")
         elif s["kind"] == "step":
-            arrow = "←" if s.get("direction") == "in" else "→"
-            what = f"step {s['from']} {arrow}{s['edge']}{arrow} {s.get('to') or 'any'} ({s['as']}{', optional' if s.get('optional') else ''})"
+            arrow = {"in": "←", "both": "—"}.get(s.get("direction"), "→")
+            path = f"[{s['hops'][0]}..{s['hops'][1]}]" if s.get("hops") else ""
+            what = (f"step {s['from']} {arrow}{s['edge']}{path}{arrow} {s.get('to') or 'any'} ({s['as']}"
+                    f"{', joins' if s.get('joins') else ''}{', optional' if s.get('optional') else ''})")
+        elif s["kind"] in PATTERNS:
+            what = f"{s['kind']} pattern from {s['from']} ({s['steps']} steps)"
+        elif s["kind"] == "group_by":
+            what = f"group_by {', '.join(s['by'])} (rows → groups)"
+        elif s["kind"] == "limit" and s.get("of") == "groups":
+            what = "limit (groups)"
         else:
             what = s["kind"]
         extra = ""
@@ -2398,6 +3037,8 @@ def _render_coverage(cov: dict) -> list[str]:
             extra += " · not evaluated: " + ", ".join(f"{k} {n}" for k, n in s["left_out_by_reason"].items())
         if s.get("rows_not_evaluated"):
             extra += f" · rows left out unevaluated {s['rows_not_evaluated']}"
+        if s.get("absence_undecided"):
+            extra += f" · absence undecided {s['absence_undecided']}"
         if s.get("optional"):
             extra += f" · unbound {s.get('unbound', 0)}"
         lines.append(f"- {what}: {s['rows_in']} → {s['rows_out']}{extra}")
@@ -2423,8 +3064,21 @@ def render_markdown(res: dict) -> str:
         lines += [f"Access: {acc['note']}", ""]
     if res.get("schema_gaps"):
         lines += ["Schema gaps:"] + [f"- {x}" for x in res["schema_gaps"]] + [""]
+    if "groups" in res:
+        lines += [f"groups: {res.get('group_count', 0)} (from {res.get('grouped_rows', 0)} rows)", ""]
+        for i, gr in enumerate(res["groups"], 1):
+            names = gr.get("names") or {}
+            key = ", ".join(f"{k} {v}" + (f" ({names[k]})" if names.get(k) else "") for k, v in gr["key"].items())
+            lines.append(f"## {i}. {key}")
+            for k, v in gr.items():
+                if k not in ("key", "names"):
+                    lines.append(f"- {k}: {_render_value(v)}")
+            lines.append("")
     for i, r in enumerate(res["rows"], 1):
         lines.append(f"## {i}. {r['bound']}")
+        if r.get("paths"):
+            lines.append("- paths: " + "; ".join(f"{k} {p['hops']} links" + (f" via {', '.join(p['via'])}" if p["via"] else "")
+                                               for k, p in r["paths"].items()))
         for k, v in r["values"].items():
             lines.append(f"- {k}: {_render_value(v)}")
         if r.get("second_hand"):

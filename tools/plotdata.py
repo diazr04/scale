@@ -191,8 +191,9 @@ def _filter(f: Any, i: int) -> dict:
 
 def _filters(plan: dict) -> list[dict]:
     fs = list(plan.get("where") or []) + list((plan.get("match") or {}).get("where") or [])
-    for st in plan.get("steps") or []:
-        fs += list(st.get("where") or []) + list(st.get("edge_where") or [])
+    for st in pgraph_query.flat_steps(plan.get("steps")):     # a pattern's steps too
+        if isinstance(st, dict):
+            fs += list(st.get("where") or []) + list(st.get("edge_where") or [])
     fs += list(plan.get("edge_where") or [])
     return [f for f in fs if isinstance(f, dict)]
 

@@ -371,6 +371,95 @@ so a plan can ask for what has no link of a kind: bind it optionally and filter
 fixed (2026-10-06), such a filter dropped every row. A `where` filter names a variable that `match` or a
 step declares; any other name (a misspelling) is an error, not a filter that every row passes.
 
+## Joins, paths, patterns and groups
+
+A question that reasons across records (one that closes a loop, follows a chain of any length, asks what is not
+there, or counts) is one plan, not several plans read side by side. Each construct keeps what a row already carries:
+its records, the links it cites and what was left out by reason.
+
+```yaml
+question: Which claims are about a catalyst that the test supporting them used?
+match: {label: CatalyticTest, as: test}
+steps:
+  - {from: test, edge: SUPPORTS, to: Claim, as: claim}
+  - {from: test, edge: USES_CATALYST, to: CatalystSample, as: sample}
+  - {from: sample, edge: HAS_FORMULATION, to: Catalyst, as: catalyst}
+  - {from: claim, edge: ABOUT, to: Catalyst, as: catalyst}    # catalyst is bound: the claim's must be the test's
+group_by: [claim]                                             # each claim once, however many rows reach it
+```
+
+- **Alternatives and either direction.** A step's `edge` may be a list (`edge: [SUPPORTS, TESTS, CONTRADICTS]`:
+  a link of any of them, each with its specializations) and its `direction` `both` (a link either way, for a relation
+  that has no direction of its own: `COMPETES_WITH`, `COMPARED_WITH`, `PRECEDES` read backwards and forwards). A step
+  with alternatives takes no `edge_where` on a property only one of them declares.
+- **Joins.** A step whose `as` names a variable already bound keeps a row only when the record it reaches is that
+  variable's: a pattern that closes on itself (a feed species that is also a component of the test's catalyst, a
+  comparison between two catalysts of one source). An optional join keeps the row as it is when it finds nothing.
+  Only an edge step joins.
+- **Comparing two records.** A plan-level filter `{var: a, op: same | differs, other: b}` keeps the rows whose two
+  variables bind the same record, or two different ones (a control that used another sample than its test); a row
+  whose variable is unbound passes neither.
+- **Paths of any length.** `hops` on an edge step follows its edge type (and the types that specialize it) several
+  times in its direction: `hops: 3` exactly three links, `hops: {min: 1, max: 20}` one to twenty, `{min: 1}` one to
+  32 (at most 256). Intermediate records may have any label, or the one `via` names; `to` and `where` apply to the
+  record reached. Each record reached is bound once, with the links of the first, shortest, walk that reaches it,
+  cited as a one-link step's link is; the row's `paths` gives its number of links and the records passed. A walk may
+  pass a record twice, so a step from `u` with `as: u` and `hops: {min: 1}` finds the records on a loop (a recycle
+  stream). A walk cut at its max with records further along is named in `limitations`. A path step takes no
+  `edge_as` or `edge_where`.
+- **Patterns: what is there and what is not.** `{from: x, exists: [steps]}` keeps the rows whose steps, run from
+  the row, match; `{from: x, absent: [steps]}` the rows whose steps match nothing. A pattern binds nothing in the row:
+  its variables are its own, its records are not cited (bind them with ordinary steps to cite them), and a step of it
+  that names a variable bound outside closes on that record, so "a claim about no catalyst its test used" is an
+  `absent` pattern that ends on the outer `catalyst`. Its steps may filter, follow paths and nest patterns. An
+  absence is decided only when every comparison the pattern needed could be made: a row whose pattern found nothing
+  because a value it compares is missing, in another unit or a one-sided bound is left out with the reason
+  `absence_undecided` (and an `exists` that could not decide counts as `rows_not_evaluated`), so the status is
+  `missing_context`, never an absence the graph does not show. A pattern is undecided when any candidate on the way
+  could not be compared, even when another candidate passed that step and failed later, and an undecided pattern
+  nested in another leaves that one undecided too. A match whose added links and records rest only on retracted or
+  withdrawn sources does not count, as such a row is left out (`include_retracted: true` counts it); matches that bind
+  the same records are one. A step starts from a variable bound where it stands: a pattern sees what is bound before
+  it and keeps its own variables, so two sibling patterns may each bind `v`. What is absent in this graph may be reported
+  elsewhere, or not curated.
+- **Groups.** `group_by` (variables, or `variable.property`) turns the rows into groups, one per distinct key: the
+  result's `groups` give each group's `key`, the `names` of its records, its `rows` and every `aggregate`, and, with
+  `evidence: true`, the `evidence_sources` its rows cite, their `evidence_source_count` and the
+  `earliest_source_year`. Aggregates (`fn`, `as`):
+  `count` (rows: one per combination of the records bound, so a test with two components counts twice),
+  `count_distinct` and `collect` (a variable's distinct records; collect lists up to 200 and gives the total),
+  `min` and `max` (a property's smallest or largest number over the group's distinct records, with the record it
+  comes from: a plain number such as a source's `year`, or a value in the aggregate's `unit`, compared as a filter
+  compares one: spelled as written, never converted, a one-sided bound never read as its number, a range read at its
+  lower end for min and its upper end for max, what was left out counted by reason in the group's `left_out`).
+  `having` filters groups by an aggregate with a number (`{prop: sources, op: ge, value: 3}`; a group whose
+  aggregate has no value is neither kept nor failed but listed in `groups_not_evaluated`, and the status is
+  `missing_context` when no group is left), `order_by` orders them by an
+  aggregate or a key, and `limit` limits them. A grouped plan returns `groups` and `group_count`, not rows; with no
+  aggregate, it lists each key once (distinct). Group keys and aggregated properties are checked against the schema
+  (an undeclared one is a `schema_gap`); `min` and `max` read only the entries a row's filters selected. With
+  `evidence: true`, a group names the publication status of a retracted or corrected source it rests on
+  (`source_status`) and counts its second-hand rows; for locators and quotes, run the plan without `group_by`. A
+  federated query and a TRACE-AI crosswalk take no `group_by`. Counts are of records curated in this graph: a count of sources is not
+  a count of independent works. A `comparison: scientific` plan groups its rows by unit and context itself and takes
+  no `group_by`.
+
+```yaml
+question: Which components appear in the catalysts of tests from at least 8 sources, and since when?
+match: {label: CatalyticTest, as: test}
+steps:
+  - {from: test, edge: USES_CATALYST, to: CatalystSample, as: sample}
+  - {from: sample, edge: HAS_FORMULATION, to: Catalyst, as: catalyst}
+  - {from: catalyst, edge: HAS_COMPONENT, to: ChemicalSpecies, as: species}
+  - {from: test, edge: REPORTED_IN, to: Source, as: source}
+group_by: [species]
+aggregate:
+  - {fn: count_distinct, var: source, as: sources}
+  - {fn: min, var: source, prop: year, as: first_year}
+having: [{prop: sources, op: ge, value: 8}]
+order_by: [{prop: sources, desc: true}]
+```
+
 ## Retracted and corrected sources
 
 A source's publication status is derived from the notices recorded in the graph, never typed by hand

@@ -291,6 +291,9 @@ class _Runner:
         is a schema gap, as one that names a property it does not declare (the document cannot state it)."""
         import json
         key = json.dumps(plan, sort_keys=True)
+        if plan.get("group_by") or plan.get("aggregate") or plan.get("having"):
+            raise ScaleError("a TRACE-AI crosswalk plan returns the records it finds, row by row: it takes no group_by, "
+                             "aggregate or having")
         if key not in self.cache:
             gaps = self.q.schema_gaps(plan, self.spec, values=True)
             if gaps:

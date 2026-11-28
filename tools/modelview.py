@@ -55,7 +55,8 @@ QUERY_LEGEND = (
     "locator, kind, quote or transcription; quote_of En: the same quote as En's). sources: each source once, with the "
     "year, publication status, kind and peer review every item of it carries. excluded[].filter_ref (order_by_ref): "
     "the plan's filter in filters. page.next: the arguments that fetch the next rows; counts.rows_matched counts every "
-    "match, rows_returned what the plan's limit kept.")
+    "match, rows_returned what the plan's limit kept. A grouped plan (group_by) gives groups[] instead of rows: each "
+    "group's key, names, rows and aggregates.")
 SEARCH_LEGEND = (
     "Same hits as the full result, each repetition written once. An id starting with ~ is id_prefix followed by the "
     "rest. A hit's id is its record#evidence/i unless given; sources: each source once, with the year its hits carry; "

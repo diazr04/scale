@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Query plans that reason across records (tools, skill; no schema change, no migration).** One plan now answers what
+  took several plans read side by side: a step whose `as` names a bound variable is a join; `{var, op: same | differs,
+  other}` compares two records; `edge` may list alternatives and `direction` be `both`; `hops` follows a chain of links
+  of any length (loops included, its walk cited); `exists` and `absent` keep rows by a sub-pattern, an absence that
+  cannot be decided left out as `absence_undecided`, never asserted; `group_by` with `aggregate` (count,
+  count_distinct, collect, min, max) and `having` returns groups. Docs: docs/querying.md (Joins, paths, patterns and
+  groups); the query-graph skill and the `scale_query` tool describe them. A plan key the engine does not read is
+  named in the limitations (`coverage.unread_plan_keys`), never silently read as nothing.
 - **Plot data and the explorer's Analyze view (tools, explorer; no schema change, no migration).** `tools/plotdata.py`
   turns a plot spec (a label with condition filters or a query plan; x and y a property path, a linked record's value or
   result entries through named links or a path of edges, a result entry or a count; series, by condition too, facet,

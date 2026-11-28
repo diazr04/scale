@@ -86,6 +86,15 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
    CQ-20 sizes by technique, CQ-21 what a fitted coordination number rests on and CQ-22 what a source leaves
    unstated). A step on an edge
    type follows its specializations too (`CONTROL_FOR` finds `DARK_CONTROL_FOR` links), as `to` finds subtypes.
+   A question that reasons across records is still one plan (docs/querying.md, "Joins, paths, patterns and
+   groups"): a step whose `as` names a bound variable closes the pattern on that record (a join); `{var: a, op:
+   differs, other: b}` compares two records; `edge: [A, B]` follows any of several link types and `direction:
+   both` either way; `hops` follows a chain of links of any length (`{min: 1}` with the
+   start's own variable finds loops); `{from: x, absent: [steps]}` and `exists` ask what is or is not there (an
+   absence it cannot decide is left out as `absence_undecided`, never assumed); `group_by` with `aggregate`
+   (`count_distinct`, `collect`, `min`, `max`, `count`) and `having` counts, ranks and dates by group, and gives each
+   key once. Count records with `count_distinct` on their variable, not rows. Never count, join or set-subtract rows
+   by reading them when a plan can do it.
    A question with several requirements takes one plan that asks for them all and one plan per requirement,
    whatever else the records hold: the record that reaches a 5 nm size or an ordered phase with other elements
    is found too, and is often the one that says how (for a proposal, step 6's `scripts/precedents.py` does this with
