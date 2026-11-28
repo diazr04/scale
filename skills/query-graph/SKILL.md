@@ -11,6 +11,8 @@ allowed-tools:
   - Bash(scale graph stats:*)   # the units in use and the link patterns of a document
   - Bash(scale graph ground:*)   # what a name stands for: candidate records and schema concepts
   - Bash(scale graph explain:*)   # a plan diagnosed on the document, with suggested repairs
+  - Bash(scale graph retrieve:*)   # several routes reconciled by code, with completeness
+  - Bash(scale graph pattern:*)   # reusable plan patterns
   - Bash(scale graph query:*)   # patterns, filters, evidence search, dated paths
   - Bash(scale graph search:*)   # evidence by words and meaning (vectors + BM25)
   - Bash(scale graph recipe:*)   # a preparation read whole: its stages and steps in order
@@ -110,6 +112,12 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
    question together, in one script, and read their rows by code. On a large document, call the tools through one
    process that keeps it loaded (`scale mcp`, `scale serve`, or `ScaleToolkit` in Python): each `scale graph` or
    `scale call` command reads the whole document again.
+   For a discovery, an exhaustive list, a count of what a source reports or an absence, run the plan and a second route
+   together (`scale graph retrieve <graph> request.yaml`: routes are plans with the `key` variable whose records they
+   find, or evidence searches with the `label` of the records their hits cite; `combine` unites, intersects or
+   subtracts them by code), read the records only one route found, and take the wording of an absence from its
+   `completeness` ("not found by these routes" unless it says the routes are exhaustive). Patterns for common plans:
+   `scale graph pattern` (docs/answering.md, "Retrieval and reconciliation").
 5. **Read the kind of answer and the coverage:** `answered`; `no_matching_record` (none in this
    graph, which says nothing about the literature); `missing_context` (records match but a value
    needed is missing or in another unit; see `excluded` and `missing_context`); `schema_gap` (the

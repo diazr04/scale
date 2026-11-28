@@ -167,6 +167,34 @@ def cmd_graph_explain(args):
     return 0 if res["ok"] else 1
 
 
+def cmd_graph_retrieve(args):
+    from . import answering
+    from .passages import index_for, search_quotes
+    doc = load_doc(args.file)
+    req = load_doc(args.request)
+    ix = None
+
+    def index():
+        nonlocal ix
+        ix = ix or index_for(_index_stem(args.file, None), doc)
+        return ix
+
+    def search(q, k, mode, before):
+        years = {n["id"]: n["props"].get("year") for n in doc["nodes"] if n["label"] == "Source"}
+        y = int(str(before)[:4]) if before else None
+        where = (lambda it: years.get(it.get("source")) is not None and years[it["source"]] < y) if y else None
+        return {"hits": search_quotes(index(), q, k=k, mode=mode, where=where)}
+    needs = any(isinstance(r.get("plan"), dict) and r["plan"].get("text") for r in req.get("routes") or [] if isinstance(r, dict))
+    _emit(answering.retrieve(doc, _graph_spec(args, doc), req.get("routes"), req.get("combine"), req.get("intent"),
+                             search, index() if needs else None), args)
+
+
+def cmd_graph_pattern(args):
+    import json as _json
+    from . import answering
+    _emit(answering.pattern(args.name, _json.loads(args.params) if args.params else None), args)
+
+
 def _viewer_doc(args, doc=None):
     from . import pgraph
     doc = load_doc(args.file) if doc is None else doc
@@ -1546,6 +1574,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--element", action="store_true", help="the mention is an element: every record whose formula holds "
                     "it, or whose name names it (chromium in any compound)")
     sp.add_argument("--limit", type=int, default=20); sp.add_argument("--spec"); out_opts(sp)
+    sp = add("retrieve", cmd_graph_retrieve, "find the records an answer is about by several routes (plans and evidence "
+             "searches) and reconcile them by code: what each route found, what only one found, and whether the answer "
+             "may be read as complete", gr)
+    sp.add_argument("file"); sp.add_argument("request", help="a YAML or JSON file: {routes, combine, intent}")
+    sp.add_argument("--spec"); out_opts(sp)
+    sp = add("pattern", cmd_graph_pattern, "list the reusable query patterns, or compile one to a plan", gr)
+    sp.add_argument("name", nargs="?"); sp.add_argument("--params", help="the pattern's parameters as JSON"); out_opts(sp)
     sp = add("explain", cmd_graph_explain, "diagnose a query plan on a graph: what each step can reach, units and values "
              "in use, ids, typos, with suggested repairs (never applied), and the rows each stage kept", gr)
     sp.add_argument("file"); sp.add_argument("plan"); sp.add_argument("--spec"); out_opts(sp)

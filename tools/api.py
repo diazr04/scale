@@ -178,6 +178,35 @@ TOOLS: list[dict] = [
             "domain": {"type": "string"}}},
     },
     {
+        "name": "scale_retrieve",
+        "description": "Find the records an answer is about by several routes at once and reconcile them by code: each "
+                       "route a query plan (with key, the variable whose records it finds) or an evidence search (with "
+                       "label, the records its hits cite); combine unites, intersects or subtracts the routes' records "
+                       "({union|intersection: [names]}, {difference: [a, b]}; default the union). Returns each record with "
+                       "the routes that found it and the evidence its rows cite, the records only one route found (read "
+                       "them: a recall check), each route's status and size, and completeness: whether the answer may be "
+                       "read as exhaustive for these routes, why not, and the wording an absence takes ('not found by "
+                       "these routes' unless it is). intent (answer_kind, grain, completeness, entities, requirements) is "
+                       "checked against the routes. Never merges records by similar names; values stay with their rows.",
+        "input_schema": {"type": "object", "required": ["routes"], "properties": {**_DOC,
+            "routes": {"type": "array", "items": {"type": "object"},
+                       "description": "[{name, plan, key}] or [{name, search: {query, k, mode, published_before}, label}]."},
+            "combine": {"description": "A route name, or {union: [...]}, {intersection: [...]}, {difference: [a, b]}."},
+            "intent": {"type": "object", "description": "answer_kind (lookup, list, count, ranking, comparison, path, "
+                       "explanation, absence), grain (record, result_entry, source, independent_work, ordered_pair, "
+                       "unordered_pair, group), completeness (exact_lookup, exhaustive, discovery), entities, requirements."},
+            "domain": {"type": "string"}}},
+    },
+    {
+        "name": "scale_pattern",
+        "description": "The library of reusable query patterns (no name), or one compiled to an ordinary query plan with "
+                       "params: tests_with_components (all_of, any_of, none_of species), distinct_count, reachable, "
+                       "on_loop, without (records with no link of a type), claims_about. Read and adapt the plan, then "
+                       "run it with scale_query or as a route of scale_retrieve. Writes nothing.",
+        "input_schema": {"type": "object", "properties": {
+            "name": {"type": "string"}, "params": {"type": "object"}}},
+    },
+    {
         "name": "scale_query",
         "description": "Run a scale-catal query plan (match, steps, where, return, evidence, order_by, limit) over a "
                        "document. Returns rows with the values as reported and their evidence (each item with its "
@@ -919,6 +948,20 @@ class ScaleToolkit:
             doc = self._doc(document, path)
             res = pgraph_query.run(doc, self._doc_spec(doc, domain), plan, self._index(path, doc) if plan.get("text") else None)
         return res, doc
+
+    def _scale_retrieve(self, routes: list, document: dict | None = None, path: str | None = None, combine: Any = None,
+                        intent: dict | None = None, domain: str | None = None) -> dict:
+        from . import answering
+        doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
+        search = (lambda q, k, mode, before: self._scale_search(q, path, k=k, mode=mode, published_before=before)) \
+            if path else None
+        needs_index = any(isinstance(r, dict) and isinstance(r.get("plan"), dict) and r["plan"].get("text") for r in routes or [])
+        return answering.retrieve(doc, self._doc_spec(doc, domain), routes, combine, intent, search,
+                                  self._index(path, doc) if needs_index and path else None)
+
+    def _scale_pattern(self, name: str | None = None, params: dict | None = None) -> dict:
+        from . import answering
+        return answering.pattern(name, params)
 
     def _scale_ground(self, mention: str, document: dict | None = None, path: str | None = None,
                       label: str | None = None, element: bool = False, limit: int = 20, domain: str | None = None) -> dict:

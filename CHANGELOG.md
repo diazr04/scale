@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Intent-guided retrieval (tools, explorer, skill; no schema change).** `scale graph retrieve` (`scale_retrieve`) runs
+  several routes (plans keyed on a variable, evidence searches keyed on a label) on one document and reconciles their
+  records by code, with the routes that found each, the records only one route found and whether the answer may be read
+  as complete (else an absence is written "not found by these routes"); `scale graph pattern` compiles reusable plan
+  patterns. docs/answering.md gains the retrieval loop.
 - **Grounding names and diagnosing plans (tools, explorer, skill; no schema change).** `scale graph ground` (`scale_ground`)
   turns a name into candidate records, each with the rule that matched it (a formula keeps its case), an ambiguous name
   said, never resolved, and the schema concepts its words name; `scale graph explain` (`scale_explain`) diagnoses a

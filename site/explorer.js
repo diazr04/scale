@@ -1918,6 +1918,10 @@ const OWN_TOOLS = [
     input_schema: { type: "object", properties: { mention: { type: "string" }, label: { type: "string" }, element: { type: "boolean" }, limit: { type: "integer" } }, required: ["mention"] } },
   { name: "explain", description: "Diagnose a plan on this graph before trusting an empty or small answer (scale graph explain): what each step reaches here, with the labels it does reach, a parent label, a reversed direction or a two-step route; typos; vocabulary values; units in use; missing ids; and the rows each stage kept. Suggestions are never applied.",
     input_schema: { type: "object", properties: { plan: { type: "object" } }, required: ["plan"] } },
+  { name: "retrieve", description: "Find the records an answer is about by several routes at once, reconciled by code (scale graph retrieve): routes are plans ({name, plan, key: the variable whose records it finds}) or evidence searches ({name, search: {query, k}, label}); combine unites, intersects or subtracts them. Returns each record with the routes that found it, the records only one route found (read them), and completeness: whether an absence may be written as none or only as not found by these routes.",
+    input_schema: { type: "object", properties: { routes: { type: "array", items: { type: "object" } }, combine: {}, intent: { type: "object" } }, required: ["routes"] } },
+  { name: "pattern", description: "Reusable plan patterns (no name: the list), or one compiled to a plan with params: tests_with_components, distinct_count, reachable, on_loop, without, claims_about.",
+    input_schema: { type: "object", properties: { name: { type: "string" }, params: { type: "object" } }, required: [] } },
   { name: "proposal_procedure", description: "The procedure for a proposal (how to make a material, how to run a test the graph holds no record of): call it first when the question asks what to do, and follow it.",
     input_schema: { type: "object", properties: {}, required: [] } },
   { name: "query", description: "Run a graph query plan (scale graph query): match, steps, where, return, evidence, order_by, limit, text, published_before. Returns rows, the kind of answer and the coverage, in a compact model view (its legend says how: each quote once as E1..En, sources once, ids shortened with ~ for id_prefix; cite the full id). Rows come in pages: fetch the next with page = the result's page.next; never answer from one page as if it were all. A numeric filter states its unit; add convert: true to also compare values in another unit of the same quantity, converted exactly (temperature K, °C, °F; absolute pressure; time), e.g. {prop: temperature, op: le, value: 250, unit: °C, convert: true}. Text filters ignore case except formulas (Co is cobalt, CO carbon monoxide).",
@@ -1933,6 +1937,7 @@ const WORKING_HERE = `
 You answer in a web page, through the tools given (no shell). The graph is the one the reader is viewing.
 
 ## Find before you answer
+- Ground every name first (ground): a formula keeps its case; an ambiguous name is several records, chosen by their links or asked about. For a discovery, an exhaustive list or an absence, run the plan and an evidence search together with retrieve, read the records only one route found, and write an absence as "not found by these routes" unless retrieve's completeness says the routes are exhaustive. Before reading an empty or small result as an absence, run explain on the plan.
 - Search every kind of record that can hold the answer, by at least two routes (query plans and evidence searches with synonyms, narrower terms and other spellings): tests and their results (zeros, upper bounds and "inactive" included); the authors' claims and hypotheses (their explanations); components and their roles (HAS_COMPONENT role: promoter, support); and the links between them (follow SUPPORTS and CONTRADICTS from a finding to the hypothesis it bears on; INHIBITED_BY for poisons). Before saying the graph holds none, run another plan.
 - Bind each result to its own product, assay, conditions and evidence (an entries step); compare or rank only within one context (comparison: scientific).
 - Keep each finding in its context: the reaction, product and conditions its record states. A finding about another reaction (oil, higher alcohols, decomposition) is out of scope unless the question asks; say so if you mention it.
@@ -2011,6 +2016,8 @@ async function ownTool(name, a, plans, charts = []) {
   if (name === "describe") return scale("describe", { names: a.names || [], domain: "catalysis", checklist: false });
   if (name === "ground") return scale("ground", { mention: String(a.mention || ""), ...(a.label ? { label: a.label } : {}), element: !!a.element, limit: Number(a.limit) || 12 });
   if (name === "explain") return scale("explain", { plan: a.plan });
+  if (name === "retrieve") return scale("retrieve", { routes: a.routes, ...(a.combine !== undefined ? { combine: a.combine } : {}), ...(a.intent ? { intent: a.intent } : {}) });
+  if (name === "pattern") return rpc({ op: "call", tool: "pattern", args: { ...(a.name ? { name: a.name } : {}), ...(a.params ? { params: a.params } : {}) } });
   if (name === "stats") return scale("stats", { ...(Array.isArray(a.labels) ? { labels: a.labels } : {}), ...(Array.isArray(a.properties) ? { properties: a.properties } : {}) });
   if (name === "search") return scale("search", { query: String(a.query || ""), k: Number(a.k) || 10, view: "model", ...(a.published_before ? { published_before: a.published_before } : {}) });
   if (name === "query") {

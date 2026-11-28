@@ -33,6 +33,36 @@ measured the tools' real output on the public methanol graph.
 11. **Reversible compression.** Remove repetition before removing information; paginate rather than truncate.
 12. **Mechanical checks, honestly labelled.** The page checks references, not meaning.
 
+## Retrieval and reconciliation
+
+An answer is found by a small loop, each step leaving something a reader can inspect:
+
+1. **Intent.** Say what is asked: the answer kind (lookup, list, count, ranking, comparison, path, explanation,
+   absence), its grain (records, result entries, sources, independent works, pairs, groups), the entities and
+   requirements, and whether the answer must be an exact lookup, exhaustive, or a discovery.
+2. **Ground** every name (`scale graph ground`): candidate records with the rule that matched each; an ambiguous name is
+   several records, chosen by their links or asked about, never merged; an element in any compound with `--element`.
+3. **Plan** from a pattern where one fits (`scale graph pattern`: tests by their catalysts' components, distinct counts,
+   reachability, loops, records without a link, claims about a record), adapted and read before it runs; `scale graph
+   explain` diagnoses it.
+4. **Retrieve by routes** (`scale graph retrieve`, `scale_retrieve`): the structured plan, and for a discovery or an
+   exhaustive question an evidence search for the words the sources use (or a second plan by another path). The routes
+   run on one loaded document and are combined by code (union, intersection, difference), each record keeping the
+   routes that found it and the evidence its rows cite.
+5. **Read what only one route found.** A record only the search found is a record the plan missed or one the search
+   found by a stray word: read it, and either widen the plan or say why it does not answer.
+6. **Completeness.** The answer is exhaustive for its routes only when every route is complete (no limit cut it, no
+   comparison or absence was undecidable, no search stopped at its k) and the routes agree; otherwise an absence is
+   written "not found by these routes", never "none". A count or a list of an exact lookup needs one complete plan; an
+   absence, an earliest record, a consensus or a causal reading needs two routes, one of them structured.
+7. **Write** each claim from the rows and groups the routes returned, cited to their evidence (below); the authors'
+   readings apart.
+
+What stays with the model: reading the question, judging relevance, choosing comparisons that make sense, separating
+observations from the authors' readings. What the tools do: match names, check plans, traverse, set operations, counts,
+provenance, completeness. Nothing is filled in: no typical values, no merged identities, no value chosen between two
+that disagree.
+
 ## The answer
 
 - **Lead**: the answer in one to three sentences.
