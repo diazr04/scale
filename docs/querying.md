@@ -472,6 +472,27 @@ having: [{prop: sources, op: ge, value: 8}]
 order_by: [{prop: sources, desc: true}]
 ```
 
+## Grounding and plan diagnostics
+
+Before a plan is written, `scale graph ground <graph> "<name>"` (`scale_ground`) says what a name stands for: candidate
+records, each with the rule that matched it (its id; its formula as printed, case included, so CO is never Co; its name;
+an alias, zinc oxide for ZnO; the words of its name; or, with `--element`, every record whose formula holds the element
+or whose name names it: chromium in any compound), the most linked first within a rule, with its label, formula and link
+types. `ambiguous` says that several records match equally: they are different records (two species named zinc oxide,
+CuO and Cu2O for copper oxide), chosen by their links and label or asked about, never merged. It also names the schema
+concepts the words name: labels with the labels they include (Instrument includes ProcessUnit and Reactor), edge types
+(poisoned: INHIBITED_BY) and vocabulary values (promoter: a role of HAS_COMPONENT), each with how often the document uses
+it.
+
+After a plan is written, and always before an empty or small answer is read as an absence, `scale graph explain <graph>
+<plan>` (`scale_explain`) diagnoses it on the document: a step whose link the graph never makes from that label (with
+the labels it does reach, a parent label covering them, a reversed direction, or a two-step route the graph uses, such as
+Catalyst <-HAS_FORMULATION- CatalystSample <-USES_CATALYST- CatalyticTest), a `to` that keeps only some of the links, a
+typo in a label, edge or property, a vocabulary value the schema does not hold (and the values it does), a unit no value
+is in (the units in use, a near spelling, `convert: true` where it applies), an id the graph does not have, a key the
+engine does not read, and the rows each stage kept. Its suggestions are never applied: narrowing or widening a question
+is a decision, and a plan is never weakened until rows appear.
+
 ## Retracted and corrected sources
 
 A source's publication status is derived from the notices recorded in the graph, never typed by hand

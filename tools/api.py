@@ -151,6 +151,33 @@ TOOLS: list[dict] = [
             "title": {"type": "string", "description": "The bundle's title, at most 40 characters (default: the graph's)."}}},
     },
     {
+        "name": "scale_ground",
+        "description": "Find what a name stands for in a document before writing a plan: candidate records (rule: id, "
+                       "formula as printed with its case, CO is not Co; name; alias such as zinc oxide for ZnO; words; "
+                       "or, with element, every record whose formula holds the element or whose name names it), the most "
+                       "linked first within a rule, each with its label, formula and link types; ambiguous says that "
+                       "several records match equally (different records: choose by their links, or ask; never merge "
+                       "them); and the schema concepts the words name (labels with the labels they include, edge types, "
+                       "vocabulary values) with how often the document uses each. Writes nothing.",
+        "input_schema": {"type": "object", "required": ["mention"], "properties": {**_DOC,
+            "mention": {"type": "string", "description": "A name, a formula or an id, e.g. zinc oxide, Cr2O3, M. R. Fenske."},
+            "label": {"type": "string", "description": "Only records of this label and the labels that are it."},
+            "element": {"type": "boolean", "description": "The mention is an element: records holding it in any form."},
+            "limit": {"type": "integer", "minimum": 1, "default": 20}}},
+    },
+    {
+        "name": "scale_explain",
+        "description": "Diagnose a query plan on a document before reading its answer: what each step can reach there "
+                       "(a link the graph never makes from that label, with the labels it does reach, a parent label "
+                       "covering them, a reversed direction or a two-step route the graph uses), a typo in a label, edge "
+                       "or property, a vocabulary value the schema does not hold, a unit no value is in (and the units in "
+                       "use), an id the graph does not have, keys the engine does not read; and the rows each stage kept "
+                       "when it runs. Suggestions are never applied: changing the question is a decision. Writes nothing.",
+        "input_schema": {"type": "object", "required": ["plan"], "properties": {**_DOC,
+            "plan": {"type": "object", "description": "The query plan, as scale_query takes it."},
+            "domain": {"type": "string"}}},
+    },
+    {
         "name": "scale_query",
         "description": "Run a scale-catal query plan (match, steps, where, return, evidence, order_by, limit) over a "
                        "document. Returns rows with the values as reported and their evidence (each item with its "
@@ -892,6 +919,18 @@ class ScaleToolkit:
             doc = self._doc(document, path)
             res = pgraph_query.run(doc, self._doc_spec(doc, domain), plan, self._index(path, doc) if plan.get("text") else None)
         return res, doc
+
+    def _scale_ground(self, mention: str, document: dict | None = None, path: str | None = None,
+                      label: str | None = None, element: bool = False, limit: int = 20, domain: str | None = None) -> dict:
+        from . import grounding
+        doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
+        return grounding.ground(doc, self._doc_spec(doc, domain), mention, label, bool(element), limit)
+
+    def _scale_explain(self, plan: dict, document: dict | None = None, path: str | None = None,
+                       domain: str | None = None) -> dict:
+        from . import grounding
+        doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
+        return grounding.explain(doc, self._doc_spec(doc, domain), plan)
 
     def _scale_stats(self, document: dict | None = None, path: str | None = None, labels: list[str] | None = None,
                      properties: list[str] | None = None) -> dict:

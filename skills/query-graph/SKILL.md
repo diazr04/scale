@@ -9,6 +9,8 @@ inputs:
 allowed-tools:
   - Bash(scale graph describe:*)   # what the schema can express
   - Bash(scale graph stats:*)   # the units in use and the link patterns of a document
+  - Bash(scale graph ground:*)   # what a name stands for: candidate records and schema concepts
+  - Bash(scale graph explain:*)   # a plan diagnosed on the document, with suggested repairs
   - Bash(scale graph query:*)   # patterns, filters, evidence search, dated paths
   - Bash(scale graph search:*)   # evidence by words and meaning (vectors + BM25)
   - Bash(scale graph recipe:*)   # a preparation read whole: its stages and steps in order
@@ -53,7 +55,9 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
    assignment?" needs evidence; "which rates are comparable?" needs compatible conditions and units.
    List each requirement the question states (a composition and its ratio, a phase, a shape, a size, a
    support, a route) as a distinction of its own.
-2. **Find the vocabulary:** `scale graph describe CatalyticTest HAS_COMPONENT … --domain catalysis`;
+2. **Find the vocabulary:** ground every name with `scale graph ground <graph> "<name>"` (candidate records with the
+   rule that matched each; `--element` for an element in any compound; an ambiguous name is several records: choose by
+   their links, or ask, never merge) and read the schema concepts it names; `scale graph describe CatalyticTest HAS_COMPONENT … --domain catalysis`;
    `scale graph stats <graph>` for the units in use per property (`units_in_use`) and the link
    patterns (`link_patterns`: source label, link type, target label, count); search the evidence for
    the words the sources use: `scale graph search <graph> "sulfur poisoning" --published-before 1959`.
@@ -99,7 +103,10 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
    whatever else the records hold: the record that reaches a 5 nm size or an ordered phase with other elements
    is found too, and is often the one that says how (for a proposal, step 6's `scripts/precedents.py` does this with
    one plan).
-4. **Run it:** `scale graph query <graph> plan.yaml --format markdown` (or `scale call query`). Run the plans of a
+4. **Run it:** `scale graph query <graph> plan.yaml --format markdown` (or `scale call query`). Before reading an empty
+   or small answer as an absence, run `scale graph explain <graph> plan.yaml`: it says which step kept nothing and why
+   (a label the graph never links that way, a unit no value is in, an id it does not have) and suggests repairs, which you
+   decide on. Run the plans of a
    question together, in one script, and read their rows by code. On a large document, call the tools through one
    process that keeps it loaded (`scale mcp`, `scale serve`, or `ScaleToolkit` in Python): each `scale graph` or
    `scale call` command reads the whole document again.

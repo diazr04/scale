@@ -1914,6 +1914,10 @@ const OWN_TOOLS = [
     input_schema: { type: "object", properties: { labels: { type: "array", items: { type: "string" } }, properties: { type: "array", items: { type: "string" } } }, required: [] } },
   { name: "search", description: "Search the graph's evidence by words and meaning (scale graph search); hits lead to the records that cite them, one hit per quote (the other records citing it in `also`). Formulas keep their case: CO is carbon monoxide, Co cobalt.",
     input_schema: { type: "object", properties: { query: { type: "string" }, k: { type: "integer" }, published_before: { type: "string" } }, required: ["query"] } },
+  { name: "ground", description: "What a name stands for in this graph (scale graph ground): candidate records with the rule that matched each (id, formula with its case: CO is not Co; name; alias; words; with element: true, every record holding the element in any compound), most linked first, ambiguous when several match equally (different records: choose by their links or ask, never merge), and the labels, edge types and vocabulary values the words name. Ground every name before writing a plan.",
+    input_schema: { type: "object", properties: { mention: { type: "string" }, label: { type: "string" }, element: { type: "boolean" }, limit: { type: "integer" } }, required: ["mention"] } },
+  { name: "explain", description: "Diagnose a plan on this graph before trusting an empty or small answer (scale graph explain): what each step reaches here, with the labels it does reach, a parent label, a reversed direction or a two-step route; typos; vocabulary values; units in use; missing ids; and the rows each stage kept. Suggestions are never applied.",
+    input_schema: { type: "object", properties: { plan: { type: "object" } }, required: ["plan"] } },
   { name: "proposal_procedure", description: "The procedure for a proposal (how to make a material, how to run a test the graph holds no record of): call it first when the question asks what to do, and follow it.",
     input_schema: { type: "object", properties: {}, required: [] } },
   { name: "query", description: "Run a graph query plan (scale graph query): match, steps, where, return, evidence, order_by, limit, text, published_before. Returns rows, the kind of answer and the coverage, in a compact model view (its legend says how: each quote once as E1..En, sources once, ids shortened with ~ for id_prefix; cite the full id). Rows come in pages: fetch the next with page = the result's page.next; never answer from one page as if it were all. A numeric filter states its unit; add convert: true to also compare values in another unit of the same quantity, converted exactly (temperature K, °C, °F; absolute pressure; time), e.g. {prop: temperature, op: le, value: 250, unit: °C, convert: true}. Text filters ignore case except formulas (Co is cobalt, CO carbon monoxide).",
@@ -2005,6 +2009,8 @@ async function ownTool(name, a, plans, charts = []) {
     return proposeText;
   }
   if (name === "describe") return scale("describe", { names: a.names || [], domain: "catalysis", checklist: false });
+  if (name === "ground") return scale("ground", { mention: String(a.mention || ""), ...(a.label ? { label: a.label } : {}), element: !!a.element, limit: Number(a.limit) || 12 });
+  if (name === "explain") return scale("explain", { plan: a.plan });
   if (name === "stats") return scale("stats", { ...(Array.isArray(a.labels) ? { labels: a.labels } : {}), ...(Array.isArray(a.properties) ? { properties: a.properties } : {}) });
   if (name === "search") return scale("search", { query: String(a.query || ""), k: Number(a.k) || 10, view: "model", ...(a.published_before ? { published_before: a.published_before } : {}) });
   if (name === "query") {

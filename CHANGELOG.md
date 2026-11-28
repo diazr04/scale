@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Grounding names and diagnosing plans (tools, explorer, skill; no schema change).** `scale graph ground` (`scale_ground`)
+  turns a name into candidate records, each with the rule that matched it (a formula keeps its case), an ambiguous name
+  said, never resolved, and the schema concepts its words name; `scale graph explain` (`scale_explain`) diagnoses a
+  plan on the document with suggested repairs, never applied (a link a label never has, a two-step route, a typo, a
+  vocabulary value, a unit not in use, a missing id) and the rows each stage kept. The query-graph skill grounds every
+  name and explains a plan before reading an empty answer as an absence.
 - **Query plans that reason across records (tools, skill; no schema change, no migration).** One plan now answers what
   took several plans read side by side: a step whose `as` names a bound variable is a join; `{var, op: same | differs,
   other}` compares two records; `edge` may list alternatives and `direction` be `both`; `hops` follows a chain of links

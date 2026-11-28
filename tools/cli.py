@@ -153,6 +153,20 @@ def cmd_graph_stats(args):
     _emit(pgraph.stats(doc, args.label, args.property), args)
 
 
+def cmd_graph_ground(args):
+    from . import grounding
+    doc = load_doc(args.file)
+    _emit(grounding.ground(doc, _graph_spec(args, doc), args.mention, args.label, args.element, args.limit), args)
+
+
+def cmd_graph_explain(args):
+    from . import grounding
+    doc = load_doc(args.file)
+    res = grounding.explain(doc, _graph_spec(args, doc), load_doc(args.plan))
+    _emit(res, args)
+    return 0 if res["ok"] else 1
+
+
 def _viewer_doc(args, doc=None):
     from . import pgraph
     doc = load_doc(args.file) if doc is None else doc
@@ -1525,6 +1539,16 @@ def build_parser() -> argparse.ArgumentParser:
                     "only (repeatable)")
     sp.add_argument("--property", action="append", help="keep properties and units of this property only (repeatable)")
     out_opts(sp)
+    sp = add("ground", cmd_graph_ground, "find the records and schema concepts a name stands for (candidates with the "
+             "rule that matched each and their links; ambiguity said, never resolved)", gr)
+    sp.add_argument("file"); sp.add_argument("mention", help="a name, a formula (its case read: CO is not Co) or an id")
+    sp.add_argument("--label", help="only records of this label and the labels that are it")
+    sp.add_argument("--element", action="store_true", help="the mention is an element: every record whose formula holds "
+                    "it, or whose name names it (chromium in any compound)")
+    sp.add_argument("--limit", type=int, default=20); sp.add_argument("--spec"); out_opts(sp)
+    sp = add("explain", cmd_graph_explain, "diagnose a query plan on a graph: what each step can reach, units and values "
+             "in use, ids, typos, with suggested repairs (never applied), and the rows each stage kept", gr)
+    sp.add_argument("file"); sp.add_argument("plan"); sp.add_argument("--spec"); out_opts(sp)
     def viewer_opts(sp):
         sp.add_argument("--as", dest="viewer", action="append", metavar="ID",
                         help="viewer: an institution, person or project id (repeatable)")
