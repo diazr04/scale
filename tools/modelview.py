@@ -207,6 +207,8 @@ def pack_query(full: dict, offset: int = 0, page_size: int | None = None, doc: d
     offset = _whole("offset", offset, 0, 10**9)
     page_size = _whole("page_size", PAGE_SIZE if page_size is None else page_size, 1, MAX_PAGE_SIZE)
     page_chars = _whole("page_chars", PAGE_CHARS if page_chars is None else page_chars, 1000, 10**8)
+    if full.get("result_kind") == "groups":
+        return _pack_groups(full, offset, page_size)
     rows = full.get("rows") or []
     items = [it for r in rows for it in (r.get("evidence") or [])]
     moved = _constant_source_fields(items, list(_SOURCE_FIELDS))
@@ -352,6 +354,33 @@ def pack_query(full: dict, offset: int = 0, page_size: int | None = None, doc: d
             **_shorten(out, prefix)}
 
 
+def _pack_groups(full: dict, offset: int, page_size: int) -> dict:
+    """The model view of a grouped result: a page of its groups from ``offset`` (at most ``page_size``), the counts of
+    groups matched (before the plan's limit), returned and on the page, and of the rows grouped; nothing else is cut."""
+    groups = full.get("groups") or []
+    page = groups[offset: offset + page_size]
+    matched = full.get("group_count", len(groups))
+    counts = {"groups_matched": matched, "groups_returned": len(groups), "rows_grouped": full.get("grouped_rows"),
+              **({"not_returned_by_limit": matched - len(groups),
+                  "how_to_reach_them": f"the plan's limit kept {len(groups)} of {matched} groups: run the plan again "
+                                       f"with a larger limit (e.g. {matched}) and page through"}
+                 if isinstance(matched, int) and matched > len(groups) else {})}
+    end = offset + len(page)
+    pg = {"offset": offset, "groups": len(page), "of": len(groups),
+          "next": {"offset": end, "page_size": page_size} if end < len(groups) else None}
+    if pg["next"]:
+        pg["how"] = "call scale_query again with the same plan, path and view model, and the arguments in next"
+    out = {}
+    for k, v in full.items():
+        if k == "groups":
+            out.update(counts=counts, page=pg, groups=page)
+        elif k != "rows":
+            out[k] = v
+    prefix = choose_prefix(full, full.get("graph_id"))
+    return {"view": {"name": NAME, "of": "query", "version": VERSION, "legend": QUERY_LEGEND}, "id_prefix": prefix,
+            **_shorten(out, prefix)}
+
+
 def _expand_query(v: dict) -> dict:
     ev = v.get("evidence") or {}
     srcs = v.get("sources") or {}
@@ -399,6 +428,8 @@ def _expand_query(v: dict) -> dict:
     out = {k: x for k, x in v.items() if k not in _VIEW_KEYS}
     if "rows" in v:
         out["rows"] = rows
+    elif v.get("result_kind") == "groups":         # a grouped result has no rows; its groups are as given
+        out["rows"] = []
     if isinstance(v.get("excluded"), list):
         fs = v.get("filters") or {}
         out["excluded"] = [{(k[:-4] if k[:-4] in _FILTER_KEYS and k.endswith("_ref") else k):

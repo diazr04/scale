@@ -112,7 +112,8 @@ error; where the schema cannot tell (a step without ``to``), the value is left o
 step's own ``where``, counted on the step and in ``coverage.not_evaluated_in_steps``, with the rows a required
 step left out because no link passed and one could not be compared, ``rows_not_evaluated``). A unit or ``basis``
 that is not non-empty text, a filter unit ``not stated`` (it states none), a ``basis`` on a filter that compares no
-number in a unit, and ``convert`` (unit conversion is planned with the units proposal) are plan errors. A value that is not there, or not comparable,
+number in a unit, and a ``convert`` that is not true or false or sits on a filter that compares no number are plan
+errors. A value that is not there, or not comparable,
 goes to ``excluded`` with the reason (``not_reported``, ``not_curated``, ``ambiguous_in_source``, ``withheld``: a
 value the view queried does not share, as ``scale graph filter`` leaves it, not the source being silent,
 ``not_extractable``, ``not_measured``, ``not_applicable``, ``unit_unstated``, ``incompatible_unit``,
@@ -1938,20 +1939,37 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         return sorted(found.items())
 
     drop_retracted = bool(g.life) and not plan.get("include_retracted")
-    retracted_witnesses = [0]               # pattern matches left aside: what they add rests only on retracted sources
+    before_year = int(str(plan["published_before"])[:4]) if plan.get("published_before") else None
+    own_only = bool(plan.get("own_work_only"))
+    witnesses_out: Counter = Counter()      # pattern matches not counted, by reason (the rules rows follow)
 
-    def retracted_only(row: dict, sst: dict) -> bool:
-        """Whether what a pattern's step added to a row (its new links, and the record it reached unless a shared kind)
-        rests only on retracted or withdrawn sources: such a witness does not count, as such a row is left out."""
+    def ineligible(row: dict, sst: dict) -> str | None:
+        """Why what a pattern's step added to a row (its new links, and the record it reached unless a shared kind)
+        cannot count as a match, by the rules a row follows: it rests only on retracted or withdrawn sources (unless
+        the plan includes them); with published_before, it cites a source of that year or later, or no dated source;
+        with own_work_only, all its evidence is second-hand. None when it counts (or adds nothing with evidence)."""
         items = [(lid, ev) for lid in row["_links"][row.get("_wn", 0):]
                  for ev in link_by_id[lid]["props"].get("evidence") or []]
         nid = row.get(sst["as"]) if step_kind(sst) in ("edge", "field") else None
         if isinstance(nid, str) and nid in g.nodes and g.nodes[nid]["label"] not in SHARED_KINDS:
             items += [(nid, ev) for ev in g.nodes[nid]["props"].get("evidence") or []]
         items = [(rid, ev) for rid, ev in items if isinstance(ev, dict)]
-        return bool(items) and all(lifecycle.status_of(g.life, ev.get("source")) in lifecycle.RETRACTED
-                                   or lifecycle.retracted_by(g.life, g.inclusion, rid, ev.get("source"))
-                                   for rid, ev in items)
+        if not items:
+            return None
+        if drop_retracted and all(lifecycle.status_of(g.life, ev.get("source")) in lifecycle.RETRACTED
+                                  or lifecycle.retracted_by(g.life, g.inclusion, rid, ev.get("source"))
+                                  for rid, ev in items):
+            return "rests_on_retracted_source"
+        if before_year is not None:
+            yrs = [g.year.get(ev.get("source")) for _, ev in items]
+            yrs = [y for y in yrs if y]
+            if not yrs:
+                return "no_dated_source"
+            if max(yrs) >= before_year:
+                return "cites_later_source"
+        if own_only and all(_eco(ev.get("evidence_type")) in SECOND_HAND_ECO for _, ev in items):
+            return "second_hand_only"
+        return None
 
     def pattern(rows: list[dict], st: dict, nested: bool = False) -> tuple[list[dict], dict]:
         """A pattern step: each row is kept when its sub-pattern matches (exists) or does not (absent). Nothing the
@@ -1959,7 +1977,8 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         nothing could have matched: when any candidate on the way could not be compared (a value missing, in another
         unit, a bound), at any step and in a nested pattern too, the pattern is undecided, and a row whose pattern is
         undecided is left out (absent: reason absence_undecided) or counted (exists: rows_not_evaluated), never taken
-        as an absence. What a match adds must not rest only on retracted sources, unless the plan includes them.
+        as an absence. What a match adds follows the rules a row follows (retractions, published_before,
+        own_work_only); a match whose date is unknown under published_before leaves the pattern undecided.
         Matches that bind the same records are one (parallel links never multiply the work)."""
         neg = "absent" in st
         src = st.get("from", root)
@@ -1973,9 +1992,15 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
                     r["_wn"] = len(r["_links"])
                 nxt_, sstage = expand(cur, sst, (left, seen))
                 unknown = unknown or bool(sstage.get("_missed"))
-                if drop_retracted and step_kind(sst) != "pattern":
-                    sound = [r for r in nxt_ if not retracted_only(r, sst)]
-                    retracted_witnesses[0] += len(nxt_) - len(sound)
+                if (drop_retracted or before_year is not None or own_only) and step_kind(sst) != "pattern":
+                    sound = []
+                    for r in nxt_:
+                        why = ineligible(r, sst)
+                        if why is None:
+                            sound.append(r)
+                        else:
+                            witnesses_out[why] += 1
+                            unknown = unknown or why == "no_dated_source"   # undated: it may have held before the date
                     nxt_ = sound
                 once: dict = {}
                 for r in nxt_:              # one witness per binding of the pattern's variables
@@ -2530,6 +2555,7 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
                 v = returned(rec, a["prop"], keys)
                 values += [(nid, x) for x in v] if isinstance(v, list) and selects_entries(a["prop"]) else [(nid, v)]
             for nid, v in values:
+                v = limit_as_bound(v)               # below a detection limit: at most the limit, a bound
                 if _is_number(v) and not isinstance(v, bool):
                     if unit is not None:
                         left["unit_unstated"] += 1
@@ -2845,9 +2871,12 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         lim.append(f"{undecided} rows were left out because their absent pattern could not be decided: it found nothing, "
                    "but a value it compares is missing or not comparable (absence_undecided). An absence is stated only "
                    "when every comparison could be made.")
-    if retracted_witnesses[0]:
-        lim.append(f"{retracted_witnesses[0]} matches of exists or absent patterns were not counted because what they add "
-                   "rests only on retracted or withdrawn sources (include_retracted: true counts them).")
+    if witnesses_out:
+        coverage["pattern_matches_not_counted"] = dict(sorted(witnesses_out.items()))
+        lim.append(f"{sum(witnesses_out.values())} matches of exists or absent patterns were not counted, by the rules a "
+                   f"row follows ({', '.join(f'{k} {n}' for k, n in sorted(witnesses_out.items()))}): a match resting only on "
+                   "retracted sources, citing a source not before published_before (one with no dated source leaves its "
+                   "pattern undecided), or only second-hand under own_work_only.")
     if any(s_["kind"] in PATTERNS for s_ in stages):
         lim.append("An exists or absent pattern tests the records as curated in this graph: what is absent here may be "
                    "reported elsewhere or not curated. Its records are not cited: bind them with a step to cite them.")
@@ -2868,6 +2897,12 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
                       f"A plan reads {', '.join(sorted(PLAN_KEYS))}.")
     lim += cmp.limitations()
     out = {}
+    out["result_kind"] = "groups" if grouped else "rows"
+    out["returned"] = ({"kind": "groups", "matched": total_groups, "returned": len(agg_groups), "rows_grouped": grouped_rows}
+                       if grouped else {"kind": "rows", "matched": total, "returned": len(out_rows)})
+    if out["returned"]["matched"] > out["returned"]["returned"]:
+        lim.append(f"The plan's limit kept {out['returned']['returned']} of {out['returned']['matched']} "
+                   f"{out['returned']['kind']}: the answer is incomplete until the plan runs with a larger limit.")
     if grouped:
         out.update(groups=agg_groups, group_count=total_groups, grouped_rows=grouped_rows)
         if having_undecided:

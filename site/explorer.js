@@ -2009,7 +2009,8 @@ async function ownTool(name, a, plans, charts = []) {
   if (name === "search") return scale("search", { query: String(a.query || ""), k: Number(a.k) || 10, view: "model", ...(a.published_before ? { published_before: a.published_before } : {}) });
   if (name === "query") {
     const res = await scale("query", { plan: a.plan, view: "model", ...(a.page && typeof a.page === "object" ? a.page : {}) });
-    if (!a.page) plans.push({ plan: a.plan, status: res.status || res.error, rows: res.row_count || 0 });   // a further page is the same plan
+    if (!a.page) plans.push({ plan: a.plan, status: res.status || res.error, rows: (res.returned && res.returned.matched) || res.row_count || 0,
+                                         kind: (res.returned && res.returned.kind) || "rows" });   // a further page is the same plan
     return res;
   }
   throw new Error(`unknown tool ${name}`);

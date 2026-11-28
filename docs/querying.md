@@ -125,8 +125,12 @@ is converted unless the filter asks (`convert: true`, below):
   `no_matching_record`. An optional step's comparisons, and those on rows that pass the step (and
   that a later stage may leave out), are only counted: they never change the status.
 - A unit that is not non-empty text, a `basis` that is not non-empty text or sits on a filter that
-  compares no number in a unit, a filter number that is not a number, and `convert` are plan
-  errors. Unit conversion is planned with the units change; until then, run one plan per unit.
+  compares no number in a unit, a filter number that is not a number, and a `convert` that is not
+  true or false, or sits on a filter that compares no number, are plan errors. `convert: true` on a
+  numeric filter also compares values in another unit of the same quantity, converted exactly
+  (temperature: K, °C, °F; absolute pressure: Pa, kPa, MPa, bar, mbar, atm, Torr, mmHg, psi; time:
+  s, min, h, d); nothing else is converted (no gauge pressure, no basis, no unit read from a text).
+  Without it, run one plan per unit.
 - A value that is a one-sided bound (its `bound`: `upper`, "did not exceed 1 %", or `lower`, "at
   least 2") is never read as the exact number. It passes a filter only when every number the bound
   allows passes (at most 1 % passes `le 2 %`), fails when none does (`gt 1.5 %`), and is left out
@@ -418,10 +422,18 @@ group_by: [claim]                                             # each claim once,
   `missing_context`, never an absence the graph does not show. A pattern is undecided when any candidate on the way
   could not be compared, even when another candidate passed that step and failed later, and an undecided pattern
   nested in another leaves that one undecided too. A match whose added links and records rest only on retracted or
-  withdrawn sources does not count, as such a row is left out (`include_retracted: true` counts it); matches that bind
+  withdrawn sources does not count, as such a row is left out (`include_retracted: true` counts it), and so do the
+  other rules a row follows: under `published_before` a match citing a source of that year or later does not count
+  and one with no dated source leaves the pattern undecided, under `own_work_only` a match resting only on
+  second-hand evidence does not count (each named in `coverage.pattern_matches_not_counted`); matches that bind
   the same records are one. A step starts from a variable bound where it stands: a pattern sees what is bound before
   it and keeps its own variables, so two sibling patterns may each bind `v`. What is absent in this graph may be reported
   elsewhere, or not curated.
+- **What a result holds.** Every result says whether it gives rows or groups (`result_kind`) and how many it
+  matched and returned (`returned: {kind, matched, returned}`; a grouped one also the rows it grouped): a plan's limit
+  that kept fewer than it matched is named in `limitations`, and the answer is incomplete until the plan runs with a
+  larger limit. The model view pages groups as it pages rows (`counts.groups_matched`, `groups_returned`,
+  `page.next`).
 - **Groups.** `group_by` (variables, or `variable.property`) turns the rows into groups, one per distinct key: the
   result's `groups` give each group's `key`, the `names` of its records, its `rows` and every `aggregate`, and, with
   `evidence: true`, the `evidence_sources` its rows cite, their `evidence_source_count` and the

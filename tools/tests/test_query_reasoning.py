@@ -458,3 +458,78 @@ def test_a_plan_key_the_engine_does_not_read_is_named_never_silently_ignored(doc
     assert res["coverage"]["unread_plan_keys"] == ["count", "distinct"]
     assert res["limitations"][0].startswith("The plan has keys the query engine does not read, so they did nothing: "
                                             "count, distinct.")
+
+
+# ------------------------------------------------------------------------------------------ completeness and evidence scope
+def test_a_result_says_what_it_matched_and_what_it_returned(doc, spec):
+    from scale import modelview
+    plan = {**GROUPED, "aggregate": [{"fn": "count_distinct", "var": "src", "as": "n"}], "limit": 1}
+    res = q(doc, spec, plan)
+    assert res["result_kind"] == "groups"
+    assert res["returned"] == {"kind": "groups", "matched": 2, "returned": 1, "rows_grouped": 5}
+    assert any("kept 1 of 2 groups" in x for x in res["limitations"])
+    view = modelview.pack_query(res, page_size=1)
+    assert view["counts"]["groups_matched"] == 2 and view["counts"]["not_returned_by_limit"] == 1
+    assert view["page"]["groups"] == 1 and view["page"]["next"] is None
+    full = q(doc, spec, {**plan, "limit": 10})
+    paged = modelview.pack_query(full, page_size=1)
+    assert paged["page"]["next"] == {"offset": 1, "page_size": 1} and len(paged["groups"]) == 1
+    assert modelview.pack_query(full, offset=1, page_size=1)["groups"][0]["key"]["x"].endswith("zno")
+    assert modelview.expand(modelview.pack_query(full)) == full
+    rows = q(doc, spec, {"match": {"label": "CatalyticTest", "as": "t"}, "limit": 2})
+    assert rows["result_kind"] == "rows" and rows["returned"] == {"kind": "rows", "matched": 3, "returned": 2}
+
+
+def test_a_pattern_match_follows_the_date_rule_a_row_follows(doc, spec):
+    """A claim of 1927 is supported by tests; only t3's support comes from 1950. Asking what was supported before 1940
+    through a pattern must not count the 1950 test, exactly as binding it would not."""
+    plan = {"match": {"id": "ex:r/claim/none", "as": "cl"}, "published_before": "1940-01-01",
+            "steps": [{"from": "cl", "exists": [{"edge": "SUPPORTS", "direction": "in", "to": "CatalyticTest", "as": "t"}]}]}
+    d = copy.deepcopy(doc)
+    cl = next(n for n in d["nodes"] if n["id"] == "ex:r/claim/none")
+    cl["props"]["evidence"] = ev(S1)                                   # the claim itself from 1927
+    for lk in d["links"]:
+        if lk["type"] == "SUPPORTS" and lk["source"] == "ex:r/test/t3":
+            lk["props"]["evidence"] = ev(S3)                           # its support from 1950
+    res = q(d, spec, plan)
+    assert res["status"] == "no_matching_record"
+    assert res["coverage"]["pattern_matches_not_counted"] == {"cites_later_source": 1}
+    bound = {**plan, "steps": [{"from": "cl", "edge": "SUPPORTS", "direction": "in", "to": "CatalyticTest", "as": "t"}]}
+    assert q(d, spec, bound)["rows"] == []                             # the explicit binding agrees (left out by date)
+    assert q(d, spec, {**plan, "published_before": "1960-01-01"})["status"] == "answered"
+
+
+def test_an_undated_match_leaves_a_dated_pattern_undecided(doc, spec):
+    d = copy.deepcopy(doc)
+    for lk in d["links"]:
+        if lk["type"] == "SUPPORTS" and lk["source"] == "ex:r/test/t3":
+            lk["props"]["evidence"] = [{"source": "ex:r/source/undated", "locator": "p. 1", "kind": "text"}]
+    d["nodes"].append({"id": "ex:r/source/undated", "label": "Source", "props": {"name": "undated", "kind": "article"}})
+    t3 = next(n for n in d["nodes"] if n["id"] == "ex:r/test/t3")
+    t3["props"]["evidence"] = [{"source": "ex:r/source/undated", "locator": "p. 1", "kind": "text"}]
+    plan = {"match": {"id": "ex:r/claim/none", "as": "cl"}, "published_before": "1940-01-01",
+            "steps": [{"from": "cl", "absent": [{"edge": "SUPPORTS", "direction": "in", "to": "CatalyticTest", "as": "t"}]}]}
+    res = q(d, spec, plan)                  # was it supported before 1940? the support has no date: undecided
+    assert res["status"] == "missing_context" and res["coverage"]["pattern_matches_not_counted"] == {"no_dated_source": 1}
+
+
+def test_a_pattern_match_resting_only_on_second_hand_evidence_does_not_count_under_own_work_only(doc, spec):
+    d = copy.deepcopy(doc)
+    for lk in d["links"]:
+        if lk["type"] == "SUPPORTS" and lk["source"] == "ex:r/test/t3":
+            lk["props"]["evidence"] = [{**ev(S3)[0], "evidence_type": "ECO:0000033"}]
+    t3 = next(n for n in d["nodes"] if n["id"] == "ex:r/test/t3")
+    t3["props"]["evidence"] = [{**ev(S3)[0], "evidence_type": "ECO:0000033"}]
+    plan = {"match": {"id": "ex:r/claim/none", "as": "cl"}, "own_work_only": True,
+            "steps": [{"from": "cl", "exists": [{"edge": "SUPPORTS", "direction": "in", "to": "CatalyticTest", "as": "t"}]}]}
+    res = q(d, spec, plan)
+    assert res["coverage"]["pattern_matches_not_counted"] == {"second_hand_only": 1} and res["rows"] == []
+
+
+def test_a_value_below_its_detection_limit_is_never_a_min_or_max(doc, spec):
+    d = copy.deepcopy(doc)
+    t2 = next(n for n in d["nodes"] if n["id"] == "ex:r/test/t2")
+    t2["props"]["temperature"] = {"status": "below_detection_limit", "value": 400, "unit": "°C"}
+    plan = {**GROUPED, "aggregate": [{"fn": "max", "var": "t", "prop": "temperature", "unit": "°C", "as": "hottest"}]}
+    cu = q(d, spec, plan)["groups"][0]
+    assert cu["hottest"]["record"] == "ex:r/test/t1" and cu["left_out"]["hottest"]["one_sided_bound"] == 1

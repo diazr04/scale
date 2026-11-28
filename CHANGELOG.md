@@ -10,6 +10,12 @@
   count_distinct, collect, min, max) and `having` returns groups. Docs: docs/querying.md (Joins, paths, patterns and
   groups); the query-graph skill and the `scale_query` tool describe them. A plan key the engine does not read is
   named in the limitations (`coverage.unread_plan_keys`), never silently read as nothing.
+- **What a query result holds, and what its patterns count (tools; no schema change).** Every result says whether it
+  gives rows or groups and how many it matched and returned (`result_kind`, `returned`); a limit that kept fewer is
+  named; the model view pages groups. A match of an exists or absent pattern follows the rules a row follows
+  (retractions, `published_before`, `own_work_only`; an undated match under a date leaves the pattern undecided). A
+  min or max never reads a value below its detection limit as its number. The docs no longer say that no unit is ever
+  converted (a filter's `convert: true` converts temperature, absolute pressure and time exactly).
 - **Plot data and the explorer's Analyze view (tools, explorer; no schema change, no migration).** `tools/plotdata.py`
   turns a plot spec (a label with condition filters or a query plan; x and y a property path, a linked record's value or
   result entries through named links or a path of edges, a result entry or a count; series, by condition too, facet,
