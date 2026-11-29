@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Contribute a private graph made with Add a source (explorer, tools; no schema change).** A graph made in the
+  explorer whose access is public shows Contribute on its row; it signs the reader in with GitHub and opens a pull
+  request under their login with one file per source in `graphs/catal-commons/incoming/` (`commons.contribution_files`:
+  each source's records and the shared records of its namespace, every quote withheld), for the commons intake and a
+  person's review. Records that belong to no source (a data file added on its own, the project and lab) are left out
+  and said; a graph that is not public is never contributed.
 - **The short path is the default (tools, explorer, service, skill; no schema change).** `scale graph query` on one
   graph prints the summary unless a format is named (`--format json` for the whole result, which scripts and `scale
   gap from-query` read; `--format model` with `--offset` and `--page-size` for pages with evidence). A claim's `cite:

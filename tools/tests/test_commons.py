@@ -265,3 +265,25 @@ def test_two_links_of_the_same_ends_and_type_that_state_different_things_are_bot
     part = json.loads(res["files"][f"parts/sources/{res['slug']}.json"])
     notes = sorted(lk["props"]["note"] for lk in part["links"] if lk["type"] == "ABOUT")
     assert notes == ["the copper is metallic", "the copper is oxidised at the surface"]
+
+
+def test_a_graph_of_several_sources_is_contributed_one_file_per_source():
+    """The explorer's Contribute on a private graph of up to ten sources: the intake takes one source per file, so the
+    graph goes as one graph per source, each with the shared records of its own namespace it reaches; a data file's
+    records that belong to no source are left out and counted, never folded in as shared records."""
+    parts = graphparts.read_parts(REPO / "graphs/methanol-synthesis-pre1966")
+    two = sorted(parts["sources"])[:2]
+    doc = graphparts.build({**parts, "sources": {s: parts["sources"][s] for s in two}})
+    sid = commons.sources_of(doc)[0]["id"]
+    doc["nodes"].append({"id": "lab:data/run1-0000000000/dataset", "label": "Dataset", "props": {"name": "a data file"}})
+    doc["links"].append({"id": "lab:data/run1-0000000000/reported-in", "type": "REPORTED_IN",
+                         "source": "lab:data/run1-0000000000/dataset", "target": sid, "props": {}})
+    res = commons.contribution_files(doc)
+    assert [f["slug"] for f in res["files"]] == two
+    for f in res["files"]:
+        d = f["doc"]
+        assert len(commons.sources_of(d)) == 1
+        ids = {n["id"] for n in d["nodes"]}
+        assert all(e["source"] in ids and e["target"] in ids for e in d["links"])      # no dangling link
+        assert not any(i.startswith("lab:") for i in ids)
+    assert res["left_out"]["labels"].get("Dataset") == 1

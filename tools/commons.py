@@ -73,6 +73,31 @@ def sources_of(doc: dict) -> list[dict]:
     return [n for n in doc.get("nodes") or [] if n.get("label") == "Source"]
 
 
+def contribution_files(doc: dict) -> dict:
+    """A graph of up to several sources as the intake takes it, one graph per source (``scale graph split``): each
+    source's own records and links, with the shared records of its own namespace its links reach (species, reactions,
+    people). Records of another namespace (a data file read on its own, the graph's project and lab) belong to no
+    source and are left out, counted. Returns {files: [{slug, doc}], left_out: {count, labels}}."""
+    from collections import Counter
+    from . import graphparts
+    parts = graphparts.split(doc)
+    header = {k: v for k, v in doc.items() if k not in ("nodes", "links")}
+    shared = {n["id"]: n for n in parts["shared"]["nodes"]}
+    files, used = [], set()
+    for slug, part in sorted(parts["sources"].items()):
+        ns = part["source"].split("/source/", 1)[0] + "/"
+        own = {n["id"] for n in part["nodes"]}
+        reach = {e[k] for e in part["links"] for k in ("source", "target")} - own
+        keep = {i for i in reach if i in shared and i.startswith(ns)}
+        nodes = part["nodes"] + [shared[i] for i in sorted(keep)]
+        ids = own | keep
+        links = [e for e in part["links"] + parts["shared"]["links"] if e["source"] in ids and e["target"] in ids]
+        used |= ids
+        files.append({"slug": slug, "doc": {**header, "nodes": nodes, "links": links}})
+    out = [n for n in doc.get("nodes") or [] if n["id"] not in used]
+    return {"files": files, "left_out": {"count": len(out), "labels": dict(Counter(n["label"] for n in out))}}
+
+
 def find(doc: dict, parts: dict) -> list[dict]:
     """The folder's Sources that are the document's Source: ``[{source, file, by}]`` (empty: not there). The same
     title and year alone is no match when both state an identifier of one kind that differs (sibling patents)."""
