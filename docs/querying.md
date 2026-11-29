@@ -401,8 +401,9 @@ group_by: [claim]                                             # each claim once,
   comparison between two catalysts of one source). An optional join keeps the row as it is when it finds nothing.
   Only an edge step joins.
 - **Comparing two records.** A plan-level filter `{var: a, op: same | differs, other: b}` keeps the rows whose two
-  variables bind the same record, or two different ones (a control that used another sample than its test); a row
-  whose variable is unbound passes neither.
+  variables bind the same record, or two different ones (a control that used another sample than its test); `{var:
+  a, op: before, other: b}` keeps the rows whose `a` record's id sorts before `b`'s, so that each unordered pair (two
+  co-authors, two compared catalysts) is listed once; a row whose variable is unbound passes none of them.
 - **Paths of any length.** `hops` on an edge step follows its edge type (and the types that specialize it) several
   times in its direction: `hops: 3` exactly three links, `hops: {min: 1, max: 20}` one to twenty, `{min: 1}` one to
   32 (at most 256). Intermediate records may have any label, or the one `via` names; `to` and `where` apply to the
@@ -411,7 +412,10 @@ group_by: [claim]                                             # each claim once,
   pass a record twice, so a step from `u` with `as: u` and `hops: {min: 1}` finds the records on a loop (a recycle
   stream). A walk cut at its max with records further along is named in `limitations`. A path step takes no
   `edge_as` or `edge_where`.
-- **Patterns: what is there and what is not.** `{from: x, exists: [steps]}` keeps the rows whose steps, run from
+- **Patterns: what is there and what is not.** A pattern may list alternatives, `{from: x, exists: {any: [[steps],
+  [steps]]}}` (or `absent: {any: ...}`): a match in any alternative is a match, and when none matches but one could
+  not decide, the pattern is undecided, never a no (each alternative sees the variables bound before the pattern, and
+  none sees another's). `{from: x, exists: [steps]}` keeps the rows whose steps, run from
   the row, match; `{from: x, absent: [steps]}` the rows whose steps match nothing. A pattern binds nothing in the row:
   its variables are its own, its records are not cited (bind them with ordinary steps to cite them), and a step of it
   that names a variable bound outside closes on that record, so "a claim about no catalyst its test used" is an
@@ -448,7 +452,9 @@ group_by: [claim]                                             # each claim once,
   aggregate has no value is neither kept nor failed but listed in `groups_not_evaluated`, and the status is
   `missing_context` when no group is left), `order_by` orders them by an
   aggregate or a key, and `limit` limits them. A grouped plan returns `groups` and `group_count`, not rows; with no
-  aggregate, it lists each key once (distinct). Group keys and aggregated properties are checked against the schema
+  aggregate, it lists each key once (distinct). A limit that would cut through groups tied on the `order_by` values is
+  named in `limitations`; `limit_ties: true` keeps every group of the tie (`returned.tied_at_limit`), so a top 5 never
+  drops a group that has the same count as the fifth. Group keys and aggregated properties are checked against the schema
   (an undeclared one is a `schema_gap`); `min` and `max` read only the entries a row's filters selected. With
   `evidence: true`, a group names the publication status of a retracted or corrected source it rests on
   (`source_status`) and counts its second-hand rows; for locators and quotes, run the plan without `group_by`. A

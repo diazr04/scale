@@ -548,3 +548,56 @@ def test_a_pattern_match_is_dated_by_the_entries_it_binds_not_by_the_others(doc,
     assert q(d, spec, explicit)["status"] == "answered"               # the 1927 result, cited alone
     assert q(d, spec, {**base, "steps": [{"from": "cl", "exists": sub}]})["status"] == "answered"
     assert q(d, spec, {**base, "steps": [{"from": "cl", "absent": sub}]})["rows"] == []
+
+
+# ------------------------------------------------------------------------------------------ alternatives, pairs, ties
+def test_a_pattern_may_list_alternatives_any_one_of_which_matches(doc, spec):
+    either = {"match": {"label": "Catalyst", "as": "c"}, "steps": [{"from": "c", "exists": {"any": [
+        [has("c", "cu")], [{"edge": "HAS_FORMULATION", "direction": "in", "as": "s"},
+                           {"from": "s", "edge": "USES_CATALYST", "direction": "in", "as": "t",
+                            "where": [{"prop": "name", "op": "eq", "value": "t2"}]}]]}}]}
+    res = q(doc, spec, either)
+    assert ids(res, "c") == ["ex:r/catalyst/cu", "ex:r/catalyst/cu-zno"]
+    assert res["coverage"]["steps"][1]["alternatives"] == 2
+    neither = {**either, "steps": [{"from": "c", "absent": either["steps"][0]["exists"]}]}
+    assert ids(q(doc, spec, neither), "c") == ["ex:r/catalyst/zno"]
+
+
+def test_an_alternative_that_cannot_decide_leaves_no_match_undecided(doc, spec):
+    plan = {"match": {"id": "ex:r/catalyst/cu", "as": "c"}, "steps": [{"from": "c", "absent": {"any": [
+        [has("c", "zno")],
+        [{"edge": "HAS_FORMULATION", "direction": "in", "as": "s"}, {"from": "s", **HOT}]]}}]}
+    res = q(doc, spec, plan)                # no zno; the hot test of cu cannot be decided (530 K): undecided
+    assert res["status"] == "missing_context" and res["excluded"][0]["reason"].startswith("absence_undecided")
+
+
+def test_alternatives_are_checked_and_scoped_each_on_its_own(doc, spec):
+    with pytest.raises(ScaleError, match="two or more alternatives"):
+        q(doc, spec, {"match": {"label": "Catalyst", "as": "c"}, "steps": [{"from": "c", "exists": {"any": [[has("c", "cu")]]}}]})
+    two = {"match": {"label": "CatalyticTest", "as": "t"}, "steps": [{"from": "t", "exists": {"any": [
+        [{"entries": "temperature", "as": "v"}], [{"entries": "temperature", "as": "v"}]]}}]}
+    assert q(doc, spec, two)["status"] == "answered"
+    assert pgraph_query.unread_keys({"match": {"label": "C", "as": "c"}, "steps": [
+        {"exists": {"any": [[{"edge": "X", "as": "y", "tto": 1}], [{"edge": "X", "as": "y"}]], "anny": 1}}]}) \
+        == ["steps[0].exists.anny", "steps[0].exists.any[0][0].tto"]
+
+
+def test_before_lists_each_unordered_pair_once(doc, spec):
+    d = copy.deepcopy(doc)
+    d["nodes"] += [{"id": f"ex:r/person/{p}", "label": "Person", "props": {"name": p}} for p in ("a", "b", "c")]
+    d["links"] += [{"id": f"au/{p}", "source": S1, "target": f"ex:r/person/{p}", "type": "AUTHORED_BY", "props": {}}
+                   for p in ("a", "b", "c")]
+    plan = {"match": {"id": S1, "as": "s"}, "steps": [{"from": "s", "edge": "AUTHORED_BY", "as": "x"},
+                                                      {"from": "s", "edge": "AUTHORED_BY", "as": "y"}],
+            "where": [{"var": "x", "op": "before", "other": "y"}]}
+    pairs = sorted((r["bound"]["x"][-1], r["bound"]["y"][-1]) for r in q(d, spec, plan)["rows"])
+    assert pairs == [("a", "b"), ("a", "c"), ("b", "c")]
+
+
+def test_limit_ties_keeps_every_group_tied_at_the_cut(doc, spec):
+    plan = {"match": {"label": "Catalyst", "as": "c"}, "steps": [{"from": "c", "edge": "HAS_COMPONENT", "as": "x"}],
+            "group_by": ["c"], "aggregate": [{"fn": "count", "as": "n"}], "order_by": [{"prop": "n", "desc": True}], "limit": 2}
+    cut = q(doc, spec, plan)                # cu-zno 2, then cu 1 and zno 1 tied
+    assert len(cut["groups"]) == 2 and any("cut through a tie" in x for x in cut["limitations"])
+    tied = q(doc, spec, {**plan, "limit_ties": True})
+    assert len(tied["groups"]) == 3 and tied["returned"]["tied_at_limit"] == 1

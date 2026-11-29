@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Alternatives of whole patterns, unordered pairs, top k with its ties (tools; no schema change).** `exists` and
+  `absent` take `{any: [[steps], [steps]]}`: a match in any alternative is a match, none matching with one undecided is
+  undecided; `{var, op: before, other}` lists each unordered pair once; `limit_ties: true` keeps the groups tied at a
+  grouped plan's limit, and a limit that cuts through a tie is named.
 - **Typed answer claims, checked (tools, explorer, skill; no schema change).** `scale graph check-answer`
   (`scale_check_answer`, the explorer's check_answer) checks an answer's claims against the graph: a value as reported (of a
   record or one result entry), a relation, a count recomputed from its plan or retrieval, an absence worded as its

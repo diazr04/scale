@@ -312,8 +312,11 @@ def explain(doc: dict, spec: dict, plan: dict, index: Index | None = None, evide
         for i, st in enumerate(steps):
             at = f"{where}[{i}]"
             if any(k in st for k in pgraph_query.PATTERNS):
-                walk(pgraph_query.sub_steps(st), dict(scope), f"{at}.{'exists' if 'exists' in st else 'absent'}",
-                     soft or "absent" in st)
+                kind = "exists" if "exists" in st else "absent"
+                alts = pgraph_query.branches(st)
+                for j, b in enumerate(alts):    # an alternative finding nothing is what an any asks of the others
+                    walk(b, dict(scope), f"{at}.{kind}" + (f".any[{j}]" if len(alts) > 1 else ""),
+                         soft or kind == "absent" or len(alts) > 1)
                 continue
             level = "info" if soft or st.get("optional") else "error"     # finding nothing is what absent asks
             if "edge" not in st:

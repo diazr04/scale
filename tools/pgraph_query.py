@@ -203,13 +203,13 @@ SHARED_KINDS = {"ChemicalSpecies", "Reaction", "Material", "Person", "Institutio
 OPS = {"eq", "ne", "in", "contains", "lt", "le", "gt", "ge", "exists", "missing", "matches"}
 NUMERIC_OPS = {"lt", "le", "gt", "ge"}
 # a plan-level filter that compares two bound variables' records: {var: a, op: same | differs, other: b}
-VAR_OPS = {"same", "differs"}
+VAR_OPS = {"same", "differs", "before"}    # before: var's record id sorts before other's (each unordered pair once)
 # a step that tests a sub-pattern from a bound variable without binding anything: {from: x, exists: [steps]} keeps the
 # rows whose sub-pattern matches, {from: x, absent: [steps]} the rows whose sub-pattern does not
 PATTERNS = ("exists", "absent")
 # the keys the engine reads, and those that only describe a plan; any other is named in the limitations, never
 # silently read as nothing (a plan asking for `distinct` or `count` gets rows, and is told so)
-PLAN_KEYS = {"match", "steps", "where", "return", "evidence", "evidence_vars", "order_by", "limit", "text",
+PLAN_KEYS = {"match", "steps", "where", "return", "evidence", "evidence_vars", "order_by", "limit", "limit_ties", "text",
              "published_before", "include_retracted", "own_work_only", "as_of", "comparison", "convert", "group_by",
              "aggregate", "having", "join"}
 PLAN_NOTES = {"question", "description", "note", "notes", "id", "title", "use_case", "expected", "kind"}
@@ -246,7 +246,13 @@ def unread_keys(plan: dict) -> list[str]:
                 filters(st.get("where"), f"{here}.where")
                 filters(st.get("edge_where"), f"{here}.edge_where")
                 for k in PATTERNS:
-                    steps(st.get(k), f"{here}.{k}")
+                    inner = st.get(k)
+                    if isinstance(inner, dict):
+                        out.extend(f"{here}.{k}.{x}" for x in sorted(set(inner) - {"any"}))
+                        for j, b in enumerate(inner.get("any") if isinstance(inner.get("any"), list) else []):
+                            steps(b, f"{here}.{k}.any[{j}]")
+                    else:
+                        steps(inner, f"{here}.{k}")
     steps(plan.get("steps"), "steps")
     filters(plan.get("where"), "where")
     for k in ("order_by", "aggregate", "having"):
@@ -1082,10 +1088,18 @@ def step_kind(st: dict) -> str:
     return "pattern" if kinds[0] in PATTERNS else kinds[0]
 
 
-def sub_steps(st: dict) -> list:
-    """The steps of a pattern step (``exists`` or ``absent``)."""
+def branches(st: dict) -> list[list]:
+    """The alternatives of a pattern step: ``exists: [steps]`` is one, ``exists: {any: [[steps], [steps]]}`` several (a
+    match in any of them is a match)."""
     inner = st.get("exists") if "exists" in st else st.get("absent")
-    return inner if isinstance(inner, list) else []
+    if isinstance(inner, dict) and isinstance(inner.get("any"), list):
+        return [b for b in inner["any"] if isinstance(b, list)]
+    return [inner] if isinstance(inner, list) else []
+
+
+def sub_steps(st: dict) -> list:
+    """Every step of a pattern step, its alternatives one after another (what the plan checks read)."""
+    return [x for b in branches(st) for x in b]
 
 
 def flat_steps(steps: Any) -> list[dict]:
@@ -1109,7 +1123,8 @@ def fill_from(steps: list, root: str, default: str | None = None) -> None:
             continue
         if any(k in st for k in PATTERNS):
             st.setdefault("from", default)
-            fill_from(sub_steps(st), root, st["from"])
+            for b in branches(st):
+                fill_from(b, root, st["from"])
         elif default != root:
             st.setdefault("from", default)
 
@@ -1251,7 +1266,8 @@ def _check_steps(plan: dict, spec: dict, qc: quantities.Contracts | None) -> Non
                                  f"{', '.join(sorted(bound))}; a variable bound inside an exists or absent pattern is "
                                  "the pattern's own)")
             if step_kind(st) == "pattern":
-                scope(sub_steps(st), set(bound), dict(ents), src)
+                for b in branches(st):         # each alternative sees what is bound before it, none sees another's
+                    scope(b, set(bound), dict(ents), src)
                 continue
             scoped.append((st, src, set(bound), dict(ents)))
             bound.add(st["as"])
@@ -1358,6 +1374,16 @@ def check_plan_shape(plan: Any) -> None:
             pats = [k for k in PATTERNS if k in st]
             if pats:
                 inner = st.get(pats[0])
+                alts = inner.get("any") if isinstance(inner, dict) and set(inner) == {"any"} else None
+                if alts is not None:
+                    if not (isinstance(alts, list) and len(alts) >= 2 and all(isinstance(b, list) and b for b in alts)):
+                        raise bad(f"{at}.{pats[0]}.any lists two or more alternatives, each a non-empty list of steps", inner)
+                    for j, b in enumerate(alts):
+                        check_steps(b, f"{at}.{pats[0]}.any[{j}]")
+                    stray = sorted(set(st) - {"from", "exists", "absent", "note"})
+                    if stray:
+                        raise bad(f"{at} tests a sub-pattern and binds nothing: it takes from and {pats[0]} only", st)
+                    continue
                 if len(pats) > 1 or not isinstance(inner, list) or not inner:
                     raise bad(f"{at} tests one sub-pattern: exists or absent, a non-empty list of steps (e.g. "
                               '{"from": "catalyst", "absent": [{"from": "catalyst", "edge": "HAS_COMPONENT", "to": '
@@ -2063,31 +2089,14 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         seen: set = set()
         kept, undecided = [], 0
         for row in rows:
-            cur, unknown = [row], False
-            for sst in sub_steps(st):
-                nxt_, sstage = expand(cur, sst, (left, seen))
-                unknown = unknown or bool(sstage.get("_missed"))
-                once: dict = {}
-                for r in nxt_:              # one match per binding (and, when the rules read evidence, per path)
-                    key = tuple(sorted((k, str(v)) for k, v in r.items() if not k.startswith("_")))
-                    once.setdefault(key + ((tuple(r["_links"]),) if rules_on else ()), r)
-                cur = list(once.values())
-                if len(cur) > WITNESS_CAP:  # too many ways to match to weigh each: undecided, never a guess
-                    cur, unknown = [], True
-                    capped[0] += 1
+            matched, unknown_any = False, False
+            for branch in branches(st):     # a match in any alternative is a match; no match with one undecided, undecided
+                cur, unknown = one_branch(row, branch, left, seen)
+                if cur:
+                    matched = True
                     break
-                if not cur:
-                    break
-            if cur and rules_on:            # each whole match, judged on the evidence it adds, as a row would be
-                sound = []
-                for w in cur:
-                    why = ineligible(w, row)
-                    if why is None:
-                        sound.append(w)
-                        break
-                    witnesses_out[why] += 1
-                    unknown = unknown or why == "no_dated_source"      # undated: it may have held before the date
-                cur = sound
+                unknown_any = unknown_any or unknown
+            cur, unknown = ([row] if matched else []), unknown_any
             if cur:
                 if not neg:
                     kept.append(row)
@@ -2099,6 +2108,7 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
             elif neg:
                 kept.append(row)
         stage = {"kind": "absent" if neg else "exists", "from": src, "steps": len(sub_steps(st)),
+                 **({"alternatives": len(branches(st))} if len(branches(st)) > 1 else {}),
                  "rows_in": len(rows), "rows_out": len(kept)}
         if left:
             stage["left_out_by_reason"] = dict(sorted(left.items()))
@@ -2106,6 +2116,36 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
             stage["absence_undecided" if neg else "rows_not_evaluated"] = undecided
             stage["_missed"] = undecided            # a pattern around this one is undecided too
         return kept, stage
+
+    def one_branch(row: dict, branch: list, left: Counter, seen: set) -> tuple[list[dict], bool]:
+        """One alternative of a pattern from one row: its eligible matches (the first suffices) and whether a candidate
+        on the way could not be decided."""
+        cur, unknown = [row], False
+        for sst in branch:
+            nxt_, sstage = expand(cur, sst, (left, seen))
+            unknown = unknown or bool(sstage.get("_missed"))
+            once: dict = {}
+            for r in nxt_:              # one match per binding (and, when the rules read evidence, per path)
+                key = tuple(sorted((k, str(v)) for k, v in r.items() if not k.startswith("_")))
+                once.setdefault(key + ((tuple(r["_links"]),) if rules_on else ()), r)
+            cur = list(once.values())
+            if len(cur) > WITNESS_CAP:  # too many ways to match to weigh each: undecided, never a guess
+                cur, unknown = [], True
+                capped[0] += 1
+                break
+            if not cur:
+                break
+        if cur and rules_on:            # each whole match, judged on the evidence it adds, as a row would be
+            sound = []
+            for w in cur:
+                why = ineligible(w, row)
+                if why is None:
+                    sound.append(w)
+                    break
+                witnesses_out[why] += 1
+                unknown = unknown or why == "no_dated_source"      # undated: it may have held before the date
+            cur = sound
+        return cur, unknown
 
     def expand(rows: list[dict], st: dict, shared: tuple[Counter, set] | None = None) -> tuple[list[dict], dict]:
         """One step over the rows: the rows it gives and its stage. ``shared``: a pattern's counters, so that each link
@@ -2301,7 +2341,7 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
             ok = True
             for f in pairs:     # two bound records, the same one or two: an unbound variable is neither
                 a_, b_ = record_at(row, f["var"]), record_at(row, f["other"])
-                if a_ is None or b_ is None or (a_ == b_) != (f["op"] == "same"):
+                if a_ is None or b_ is None or (str(a_) >= str(b_) if f["op"] == "before" else (a_ == b_) != (f["op"] == "same")):
                     ok = False
                     break
             if not ok:
@@ -2827,9 +2867,19 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         it.pop("_row", None)
     total = len(out_rows)
     out_rows = out_rows[: plan.get("limit", 200)]
+    tied = 0
+    agg_sorted = list(agg_groups)
     if grouped:
         total_groups = len(agg_groups)
-        agg_groups = agg_groups[: plan.get("limit", 200)]
+        lim_n = plan.get("limit", 200)
+        if plan.get("limit_ties") and plan.get("order_by") and 0 < lim_n < len(agg_groups):
+            def okey(gr):
+                return [json.dumps(gr["key"].get(ob["prop"]) if ob["prop"] in gr["key"] else gr.get(ob["prop"]), sort_keys=True,
+                                   default=str) for ob in plan["order_by"]]
+            last = okey(agg_groups[lim_n - 1])
+            while lim_n + tied < len(agg_groups) and okey(agg_groups[lim_n + tied]) == last:
+                tied += 1
+        agg_groups = agg_groups[: lim_n + tied]
         stages.append({"kind": "limit", "of": "groups", "rows_in": total_groups, "rows_out": len(agg_groups)})
     else:
         stages.append({"kind": "limit", "rows_in": total, "rows_out": len(out_rows)})
@@ -2982,8 +3032,19 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
     lim += cmp.limitations()
     out = {}
     out["result_kind"] = "groups" if grouped else "rows"
-    out["returned"] = ({"kind": "groups", "matched": total_groups, "returned": len(agg_groups), "rows_grouped": grouped_rows}
+    out["returned"] = ({"kind": "groups", "matched": total_groups, "returned": len(agg_groups), "rows_grouped": grouped_rows,
+                        **({"tied_at_limit": tied} if tied else {})}
                        if grouped else {"kind": "rows", "matched": total, "returned": len(out_rows)})
+    if tied:
+        lim.append(f"limit_ties kept {tied} more groups tied with the last one the limit kept (on order_by): the cut falls "
+                   "between distinct values, never inside a tie.")
+    elif grouped and plan.get("limit") and plan.get("order_by") and not plan.get("limit_ties") and total_groups > len(agg_groups):
+        def ok_(gr):
+            return [gr["key"].get(ob["prop"]) if ob["prop"] in gr["key"] else gr.get(ob["prop"]) for ob in plan["order_by"]]
+        nxt_g = sorted_all[len(agg_groups)] if (sorted_all := agg_sorted) and len(agg_sorted) > len(agg_groups) else None
+        if nxt_g is not None and ok_(nxt_g) == ok_(agg_groups[-1]):
+            lim.append("The limit cut through a tie: the next group has the same order_by values as the last one kept. "
+                       "limit_ties: true keeps every group of the tie.")
     if out["returned"]["matched"] > out["returned"]["returned"]:
         lim.append(f"The plan's limit kept {out['returned']['returned']} of {out['returned']['matched']} "
                    f"{out['returned']['kind']}: the answer is incomplete until the plan runs with a larger limit.")

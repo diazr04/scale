@@ -96,7 +96,8 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
    A question that reasons across records is still one plan (docs/querying.md, "Joins, paths, patterns and
    groups"): a step whose `as` names a bound variable closes the pattern on that record (a join); `{var: a, op:
    differs, other: b}` compares two records; `edge: [A, B]` follows any of several link types and `direction:
-   both` either way; `hops` follows a chain of links of any length (`{min: 1}` with the
+   both` either way; `exists: {any: [[...], [...]]}` asks for one of several patterns; `op: before` lists each
+   unordered pair once; `limit_ties: true` keeps a top k's ties; `hops` follows a chain of links of any length (`{min: 1}` with the
    start's own variable finds loops); `{from: x, absent: [steps]}` and `exists` ask what is or is not there (an
    absence it cannot decide is left out as `absence_undecided`, never assumed); `group_by` with `aggregate`
    (`count_distinct`, `collect`, `min`, `max`, `count`) and `having` counts, ranks and dates by group, and gives each
