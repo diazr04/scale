@@ -61,7 +61,13 @@ An answer is found by a small loop, each step leaving something a reader can ins
    record, a consensus or a causal reading needs a checking route, and a structured plan among the routes. Records come
    in pages (`offset`, `page_size`, `page.next`); a result entry is a record of its own (`record#path`).
 7. **Write** each claim from the rows and groups the routes returned, cited to their evidence (below); the authors'
-   readings apart.
+   readings apart. Then **check** the claims (`scale graph check-answer`, `scale_check_answer`, the explorer's
+   check_answer): typed as a value (a record's or a result entry's value as reported), a relation, a count (recomputed
+   from its plan or retrieval), an absence (its wording against the retrieval's completeness) or an interpretation (a
+   claim or hypothesis with its recorded status and source), each with its citations. A citation passes only when its
+   source and locator are evidence of that record (of that entry, for a result entry) and a quoted phrase is in that
+   item; a quote withheld for copyright is unverifiable, not failed. A record that a result returned only in a plan or
+   an exclusion supports nothing. The check is structural and never says that a sentence is right.
 
 What stays with the model: reading the question, judging relevance, choosing comparisons that make sense, separating
 observations from the authors' readings. What the tools do: match names, check plans, traverse, set operations, counts,

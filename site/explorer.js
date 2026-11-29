@@ -1775,14 +1775,27 @@ function answerCard(r, cost) {
 // the citation is in that record's evidence. It says "reference checks", never that the answer is verified.
 let idPrefix = "";                                        // the latest model view's id prefix, for a citation written with ~
 const ID_RE = /^((?:ex|scale|[a-z][a-z0-9-]*):[A-Za-z0-9_.\/#-]+|~[A-Za-z0-9_.\/#-]+)\s*(?:[,:]\s*(.+))?$/;
-function returnedIds(res, seen) {                         // every record id of this graph a tool result names
-  if (!G) return;
-  let text = typeof res === "string" ? res : JSON.stringify(res);
-  if (res && typeof res === "object" && res.id_prefix) {                 // a model view: ~ stands for its id prefix
-    idPrefix = res.id_prefix;
-    text = text.replace(/"~/g, `"${res.id_prefix}`).replace(/([\s:])~(?=[A-Za-z0-9])/g, `$1${res.id_prefix}`);
+function returnedIds(res, seen) {                         // the records a tool result returned as an answer's support
+  // only what a result returns counts: its rows (bound records, links, evidence owners), its groups' keys, a search's
+  // hits and a retrieval's records; a record named only in a plan, an exclusion or a grounding candidate does not
+  if (!G || !res || typeof res !== "object") return;
+  if (res.id_prefix) idPrefix = res.id_prefix;
+  const pre = res.id_prefix || "";
+  const add = (x) => {
+    if (x && typeof x === "object") x = x.record;
+    if (typeof x !== "string") return;
+    if (x.startsWith("~")) x = pre + x.slice(1);
+    x = x.split("#")[0];
+    if (G.byId.has(x)) seen.add(x);
+  };
+  for (const r of res.rows || []) {
+    for (const b of Object.values(r.bound || {})) add(b);
+    for (const l of r.links || []) add(l);
+    for (const e of r.evidence || []) add(e.record);
   }
-  for (const m of text.matchAll(/(?:ex|scale|[a-z][a-z0-9-]*):[A-Za-z0-9_.\/#-]+/g)) if (G.byId.has(m[0])) seen.add(m[0]);
+  for (const g of res.groups || []) for (const v of Object.values(g.key || {})) add(v);
+  for (const h of res.hits || []) { add(h.record); for (const a of h.also || []) add(a.record); }
+  for (const r of res.records || []) add(r.id);
 }
 // text as the quote check compares it: case, line-break hyphens ("poison- ing"), page marks (|) and spacing aside
 const squash = (t) => String(t || "").toLowerCase().replace(/\u00ad/g, "").replace(/(\w)-\s+(\w)/g, "$1$2")
@@ -1922,6 +1935,8 @@ const OWN_TOOLS = [
     input_schema: { type: "object", properties: { routes: { type: "array", items: { type: "object" } }, combine: {}, intent: { type: "object" } }, required: ["routes"] } },
   { name: "pattern", description: "Reusable plan patterns (no name: the list), or one compiled to a plan with params: tests_with_components, distinct_count, reachable, on_loop, without, claims_about.",
     input_schema: { type: "object", properties: { name: { type: "string" }, params: { type: "object" } }, required: [] } },
+  { name: "check_answer", description: "Check your answer's typed claims before you give it (scale graph check-answer): value {record or record#entry, path, value: {value|lower|upper|unit|bound|status}, cite}, relation {from, edge, to, cite}, count {value, plan and var, or retrieve}, absence {wording: none|not_found, retrieve}, interpretation {record, status, attributed_to, cite}; cite = [{source, locator, quote}]. Fix or drop every claim that fails; say which are unverifiable (a withheld quote).",
+    input_schema: { type: "object", properties: { claims: { type: "array", items: { type: "object" } } }, required: ["claims"] } },
   { name: "proposal_procedure", description: "The procedure for a proposal (how to make a material, how to run a test the graph holds no record of): call it first when the question asks what to do, and follow it.",
     input_schema: { type: "object", properties: {}, required: [] } },
   { name: "query", description: "Run a graph query plan (scale graph query): match, steps, where, return, evidence, order_by, limit, text, published_before. Returns rows, the kind of answer and the coverage, in a compact model view (its legend says how: each quote once as E1..En, sources once, ids shortened with ~ for id_prefix; cite the full id). Rows come in pages: fetch the next with page = the result's page.next; never answer from one page as if it were all. A numeric filter states its unit; add convert: true to also compare values in another unit of the same quantity, converted exactly (temperature K, °C, °F; absolute pressure; time), e.g. {prop: temperature, op: le, value: 250, unit: °C, convert: true}. Text filters ignore case except formulas (Co is cobalt, CO carbon monoxide).",
@@ -1937,6 +1952,7 @@ const WORKING_HERE = `
 You answer in a web page, through the tools given (no shell). The graph is the one the reader is viewing.
 
 ## Find before you answer
+- Before giving the answer, write its factual claims as typed claims (values, relations, counts, absences, the authors' interpretations, each with its citations) and run check_answer: fix or drop each claim that fails, and give an absence the wording its retrieval allows.
 - Ground every name first (ground): a formula keeps its case; an ambiguous name is several records, chosen by their links or asked about. For a discovery, an exhaustive list or an absence, run the plan and an evidence search together with retrieve, read the records only one route found, and write an absence as "not found by these routes" unless retrieve's completeness says the routes are exhaustive. Before reading an empty or small result as an absence, run explain on the plan.
 - Search every kind of record that can hold the answer, by at least two routes (query plans and evidence searches with synonyms, narrower terms and other spellings): tests and their results (zeros, upper bounds and "inactive" included); the authors' claims and hypotheses (their explanations); components and their roles (HAS_COMPONENT role: promoter, support); and the links between them (follow SUPPORTS and CONTRADICTS from a finding to the hypothesis it bears on; INHIBITED_BY for poisons). Before saying the graph holds none, run another plan.
 - Bind each result to its own product, assay, conditions and evidence (an entries step); compare or rank only within one context (comparison: scientific).
@@ -2016,6 +2032,7 @@ async function ownTool(name, a, plans, charts = []) {
   if (name === "describe") return scale("describe", { names: a.names || [], domain: "catalysis", checklist: false });
   if (name === "ground") return scale("ground", { mention: String(a.mention || ""), ...(a.label ? { label: a.label } : {}), element: !!a.element, limit: Number(a.limit) || 12 });
   if (name === "explain") return scale("explain", { plan: a.plan });
+  if (name === "check_answer") return scale("check_answer", { claims: a.claims });
   if (name === "retrieve") return scale("retrieve", { routes: a.routes, ...(a.combine !== undefined ? { combine: a.combine } : {}), ...(a.intent ? { intent: a.intent } : {}) });
   if (name === "pattern") return rpc({ op: "call", tool: "pattern", args: { ...(a.name ? { name: a.name } : {}), ...(a.params ? { params: a.params } : {}) } });
   if (name === "stats") return scale("stats", { ...(Array.isArray(a.labels) ? { labels: a.labels } : {}), ...(Array.isArray(a.properties) ? { properties: a.properties } : {}) });

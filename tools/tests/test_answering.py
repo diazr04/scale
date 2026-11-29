@@ -148,3 +148,63 @@ def test_all_of_is_held_by_one_catalyst_not_split_across_two(doc, spec):  # noqa
                    {"id": "x/s9-zno", "source": "ex:r/sample/s9", "target": "ex:r/catalyst/zno", "type": "HAS_FORMULATION", "props": {}}]
     plan = answering.pattern("tests_with_components", {"all_of": ["ex:r/species/cu", "ex:r/species/zno"]})["plan"]
     assert sorted(r["bound"]["test"] for r in pgraph_query.run(d, spec, plan)["rows"]) == ["ex:r/test/t1", "ex:r/test/t2"]
+
+
+# ------------------------------------------------------------------------------------------ typed claims (milestone 4)
+S1 = "ex:r/source/a-1927"
+
+
+def verdicts(res):
+    return [c["verdict"] for c in res["claims"]]
+
+
+def test_a_value_claim_is_checked_against_the_record_and_its_evidence(doc, spec):  # noqa: F811
+    ok = {"kind": "value", "record": "ex:r/test/t1", "path": "temperature", "value": {"value": 250, "unit": "°C"},
+          "cite": [{"source": S1, "locator": "p. 1"}]}
+    wrong_number = {**ok, "value": {"value": 260, "unit": "°C"}}
+    wrong_unit = {**ok, "value": {"value": 250, "unit": "K"}}
+    wrong_place = {**ok, "cite": [{"source": S1, "locator": "p. 11"}]}            # p. 1 is not p. 11
+    uncited = {k: v for k, v in ok.items() if k != "cite"}
+    res = answering.check_answer(doc, spec, [ok, wrong_number, wrong_unit, wrong_place, uncited])
+    assert verdicts(res) == ["pass", "fail", "fail", "fail", "fail"]
+    assert "the claim says 260" in res["claims"][1]["reasons"][0]
+    assert res["summary"] == {"pass": 1, "fail": 4, "unverifiable": 0}
+
+
+def test_an_entry_claim_cites_only_that_entrys_evidence(doc, spec):  # noqa: F811
+    import copy
+    d = copy.deepcopy(doc)
+    t1 = next(n for n in d["nodes"] if n["id"] == "ex:r/test/t1")
+    t1["props"]["evidence"] = [{"source": S1, "locator": "Table 1", "id": "e1", "quote": "a yield of 40 per cent"},
+                               {"source": S1, "locator": "Table 2", "id": "e2", "quote": "80 per cent"}]
+    t1["props"]["result_values"] = [{"id": "a", "status": "present", "value": 40, "unit": "%", "kind": "yield", "evidence_ids": ["e1"]}]
+    from scale import results
+    ptr = results.pointer("result_values", 0, t1["props"]["result_values"][0])
+    base = {"kind": "value", "record": f"ex:r/test/t1#{ptr}", "value": {"value": 40, "unit": "%"}}
+    good = {**base, "cite": [{"source": S1, "locator": "Table 1", "quote": "yield of 40 per"}]}
+    other_entry = {**base, "cite": [{"source": S1, "locator": "Table 2"}]}
+    bad_quote = {**base, "cite": [{"source": S1, "locator": "Table 1", "quote": "a yield of 45"}]}
+    assert verdicts(answering.check_answer(d, spec, [good, other_entry, bad_quote])) == ["pass", "fail", "fail"]
+
+
+def test_relations_counts_absences_and_interpretations(doc, spec):  # noqa: F811
+    rel = {"kind": "relation", "from": "ex:r/test/t2", "edge": "CONTROL_FOR", "to": "ex:r/test/t1",
+           "cite": [{"source": "ex:r/source/b-1931", "locator": "p. 1"}]}
+    no_rel = {**rel, "from": "ex:r/test/t3"}
+    count = {"kind": "count", "value": 2, "var": "c", "plan": HAS_CU["plan"]}
+    miscount = {**count, "value": 3}
+    none = {"kind": "absence", "wording": "none", "retrieve": {"routes": [{
+        "name": "x", "key": "c", "plan": {"match": {"label": "Catalyst", "as": "c", "where": [{"prop": "name", "op": "eq", "value": "nope"}]}}}]}}
+    not_found = {**none, "wording": "not_found"}
+    interp = {"kind": "interpretation", "record": "ex:r/claim/own", "status": "proposed", "attributed_to": S1,
+              "cite": [{"source": S1, "locator": "p. 1"}]}
+    misstatus = {**interp, "status": "supported"}
+    res = answering.check_answer(doc, spec, [rel, no_rel, count, miscount, none, not_found, interp, misstatus])
+    assert verdicts(res) == ["pass", "fail", "pass", "fail", "fail", "pass", "pass", "fail"]
+    assert "write 'not found by these routes'" in res["claims"][4]["reasons"][0]
+
+
+def test_a_withheld_quote_is_unverifiable_not_failed(doc, spec):  # noqa: F811
+    c = {"kind": "value", "record": "ex:r/test/t1", "path": "temperature", "value": {"value": 250},
+         "cite": [{"source": S1, "locator": "p. 1", "quote": "at 250 °C"}]}
+    assert verdicts(answering.check_answer(doc, spec, [c])) == ["unverifiable"]

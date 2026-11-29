@@ -192,6 +192,14 @@ def cmd_graph_retrieve(args):
                              search, index() if needs else None), args)
 
 
+def cmd_graph_check_answer(args):
+    from . import answering
+    doc = load_doc(args.file)
+    res = answering.check_answer(doc, _graph_spec(args, doc), load_doc(args.claims))
+    _emit(res, args)
+    return 0 if not res["summary"]["fail"] else 1
+
+
 def cmd_graph_pattern(args):
     import json as _json
     from . import answering
@@ -1582,6 +1590,10 @@ def build_parser() -> argparse.ArgumentParser:
              "may be read as complete", gr)
     sp.add_argument("file"); sp.add_argument("request", help="a YAML or JSON file: {routes, combine, intent}")
     sp.add_argument("--spec"); out_opts(sp)
+    sp = add("check-answer", cmd_graph_check_answer, "check an answer's typed claims (values, relations, counts, absences, "
+             "interpretations, each cited) against a graph: structural checks, never a proof of a sentence", gr)
+    sp.add_argument("file"); sp.add_argument("claims", help="a JSON or YAML list of claims"); sp.add_argument("--spec")
+    out_opts(sp)
     sp = add("pattern", cmd_graph_pattern, "list the reusable query patterns, or compile one to a plan", gr)
     sp.add_argument("name", nargs="?"); sp.add_argument("--params", help="the pattern's parameters as JSON"); out_opts(sp)
     sp = add("explain", cmd_graph_explain, "diagnose a query plan on a graph: what each step can reach, units and values "

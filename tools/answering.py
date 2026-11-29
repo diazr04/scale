@@ -389,3 +389,158 @@ def pattern(name: str | None = None, params: dict | None = None) -> dict:
         raise ScaleError(f"the pattern {name} needs {e.args[0]} ({PATTERNS[name]['params'].get(e.args[0], '')})") from None
     return {"pattern": name, "params": params or {}, "plan": plan,
             "note": "an ordinary query plan: read it, change it, then run it with scale_query (or as a route of scale_retrieve)"}
+
+
+# ------------------------------------------------------------------------------------------ typed claims and their checks
+CLAIM_KINDS = ("value", "relation", "count", "absence", "interpretation")
+VALUE_FIELDS = ("value", "lower", "upper", "unit", "bound", "status", "basis")
+
+
+def _squash(t: Any) -> str:
+    """Text as a citation check compares it: case, soft hyphens, line-break hyphens, page marks and spacing aside."""
+    import re
+    t = str(t or "").lower().replace("­", "")
+    t = re.sub(r"(\w)-\s+(\w)", r"\1\2", t)
+    return re.sub(r"\s+", " ", t.replace("|", " ")).strip()
+
+
+def _locator_ok(cited: Any, have: Any) -> bool:
+    """A cited locator names the evidence's locator: the same, or its first part up to a comma (p. 3 for 'p. 3, Table
+    2'); never a page that merely starts with the same digits (p. 3 is not p. 31)."""
+    c, h = _squash(cited), _squash(have)
+    return bool(c) and (c == h or h.startswith(c + ",") or h.startswith(c + ";"))
+
+
+def _entry(rec: dict, ptr: str) -> tuple[str, Any, Any] | None:
+    from . import results
+    for prop, v in (rec.get("props") or {}).items():
+        for key, x in results.entries(v):
+            if isinstance(x, dict) and results.pointer(prop, key, x) == ptr:
+                return prop, key, x
+    return None
+
+
+def _check_cites(cites: Any, items: list[dict], what: str) -> list[str]:
+    """Each citation's source and locator name one of ``items`` (the evidence of what the claim is about); a quoted
+    phrase is in that item's quote (a quote withheld for copyright cannot be checked, and is said so)."""
+    out = []
+    if not cites:
+        return [f"no citation: a factual claim cites the evidence of {what}"]
+    for c in cites if isinstance(cites, list) else [cites]:
+        if not isinstance(c, dict) or not c.get("source"):
+            out.append(f"a citation names its source and locator: {c!r}")
+            continue
+        hits = [it for it in items if it.get("source") == c["source"] and (c.get("locator") is None or _locator_ok(c.get("locator"), it.get("locator")))]
+        if not hits:
+            out.append(f"{c['source']} at {c.get('locator')!r} is not evidence of {what}")
+            continue
+        if c.get("quote"):
+            quoted = [it for it in hits if it.get("quote")]
+            if not quoted:
+                out.append(f"unverifiable: the quote at {c.get('locator')!r} is withheld; the citation's source and locator hold")
+            elif not any(_squash(c["quote"]) in _squash(it["quote"]) for it in quoted):
+                out.append(f"the quoted words are not in the evidence of {what} at {c.get('locator')!r}")
+    return out
+
+
+def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict] | None = None, graph=None) -> dict:
+    """Check an answer's typed claims against the document: each a value (a record's or a result entry's value as
+    reported), a relation (a link between two records), a count (recomputed from its plan or retrieval), an absence (its
+    wording against a retrieval's completeness) or an interpretation (an authors' claim or hypothesis with its recorded
+    status), each with citations. A verdict per claim (pass, fail, unverifiable) with its reasons. These are structural
+    checks: they never show that a sentence's wording says what its evidence says."""
+    if not isinstance(claims, list) or not claims:
+        raise ScaleError("claims is a non-empty list of {kind, ...}: kinds " + ", ".join(CLAIM_KINDS))
+    g = graph if graph is not None else pgraph_query.Graph(doc, spec)
+    out = []
+    for i, c in enumerate(claims):
+        kind = c.get("kind") if isinstance(c, dict) else None
+        reasons: list[str] = []
+        if kind not in CLAIM_KINDS:
+            out.append({"index": i, "kind": kind, "verdict": "fail", "reasons": [f"kind is one of {', '.join(CLAIM_KINDS)}"]})
+            continue
+        if kind == "value":
+            rid, ptr = (c.get("record") or "").partition("#")[::2]
+            rec = g.nodes.get(rid)
+            if rec is None:
+                reasons.append(f"the graph has no record {rid}")
+            else:
+                if ptr:
+                    e = _entry(rec, ptr)
+                    v = e[2] if e else None
+                    if e is None:
+                        reasons.append(f"{rid} has no result entry {ptr}")
+                    ids = set((v or {}).get("evidence_ids") or [])
+                    items = [ev for ev in rec["props"].get("evidence") or [] if not ids or ev.get("id") in ids]
+                else:
+                    v = pgraph_query.returned(rec, c.get("path") or "")
+                    items = list(rec["props"].get("evidence") or [])
+                stated = c.get("value")
+                if not isinstance(stated, dict) or not any(k in stated for k in VALUE_FIELDS):
+                    reasons.append("value states what was reported: {value | lower, upper, unit, bound, status}")
+                elif v is not None and not (ptr and e is None):
+                    for k in VALUE_FIELDS:
+                        if k in stated:
+                            a, b = stated[k], (v.get(k) if isinstance(v, dict) else (v if k == "value" else None))
+                            same = (float(a) == float(b)) if pgraph_query._is_number(a) and pgraph_query._is_number(b) else a == b
+                            if not same:
+                                reasons.append(f"{k}: the claim says {a!r}, the record {b!r}")
+                elif v is None and not reasons:
+                    reasons.append(f"{rid} reports no {c.get('path')}")
+                reasons += _check_cites(c.get("cite"), items, c.get("record"))
+        elif kind == "relation":
+            types = g.edge_types(c.get("edge") or "")
+            links = [lk for lk in g.out.get(c.get("from"), []) if lk["type"] in types and lk["target"] == c.get("to")]
+            if not links:
+                reasons.append(f"no {c.get('edge')} link from {c.get('from')} to {c.get('to')}")
+            else:
+                items = [ev for lk in links for ev in lk["props"].get("evidence") or []] \
+                    or [ev for n in (c.get("from"), c.get("to")) for ev in (g.nodes[n]["props"].get("evidence") or [])]
+                reasons += _check_cites(c.get("cite"), items, f"{c.get('from')} {c.get('edge')} {c.get('to')}")
+        elif kind == "count":
+            if "plan" in c:
+                res = pgraph_query.run(doc, spec, c["plan"], None, g)
+                if res.get("result_kind") == "groups":
+                    got = res["returned"]["matched"] if not c.get("var") else len({gr["key"].get(c["var"]) for gr in res["groups"]})
+                else:
+                    var = c.get("var") or c["plan"]["match"].get("as", "self")
+                    got = len({str(r["bound"].get(var)) for r in res["rows"] if r["bound"].get(var) is not None})
+                if res.get("returned", {}).get("matched", 0) > res.get("returned", {}).get("returned", 0):
+                    reasons.append("the plan's limit cut its answer: the count is of a part")
+            elif "retrieve" in c:
+                req = c["retrieve"]
+                got = retrieve(doc, spec, req.get("routes"), req.get("combine"), req.get("intent"), search, graph=g)["count"]
+            else:
+                got = None
+                reasons.append("a count names the plan (with var) or the retrieval that recomputes it")
+            if got is not None and got != c.get("value"):
+                reasons.append(f"the claim counts {c.get('value')}, the graph {got}")
+        elif kind == "absence":
+            req = c.get("retrieve")
+            if not isinstance(req, dict):
+                reasons.append("an absence names the retrieval it rests on (retrieve: {routes, ...})")
+            else:
+                r = retrieve(doc, spec, req.get("routes"), req.get("combine"), req.get("intent"), search, graph=g)
+                if r["count"]:
+                    reasons.append(f"the retrieval finds {r['count']} records: not an absence")
+                elif c.get("wording") == "none" and not r["completeness"]["exhaustive_for_these_routes"]:
+                    reasons.append("the claim says none, but the routes are not exhaustive: write 'not found by these "
+                                   "routes' (" + "; ".join(r["completeness"]["why_not"][:3]) + ")")
+        else:                                       # interpretation: an authors' claim or hypothesis, attributed
+            rec = g.nodes.get(c.get("record"))
+            if rec is None or rec["label"] not in ("Claim", "Hypothesis"):
+                reasons.append(f"{c.get('record')} is not a Claim or Hypothesis of this graph")
+            else:
+                p = rec["props"]
+                status = p.get("claim_status") or p.get("status")
+                if c.get("status") is not None and c["status"] != status:
+                    reasons.append(f"status: the claim says {c['status']!r}, the record {status!r}")
+                if c.get("attributed_to") and not any(ev.get("source") == c["attributed_to"] for ev in p.get("evidence") or []):
+                    reasons.append(f"{c['record']} is not reported in {c['attributed_to']}")
+                reasons += _check_cites(c.get("cite"), list(p.get("evidence") or []), c.get("record"))
+        verdict = "pass" if not reasons else ("unverifiable" if all(r.startswith("unverifiable") for r in reasons) else "fail")
+        out.append({"index": i, "kind": kind, "verdict": verdict, **({"reasons": reasons} if reasons else {})})
+    summary = {v: sum(1 for x in out if x["verdict"] == v) for v in ("pass", "fail", "unverifiable")}
+    return {"claims": out, "summary": summary,
+            "note": "structural checks: the records, values, links, counts, completeness and citations a claim names; "
+                    "whether its sentence says what the evidence says is a reader's judgment"}

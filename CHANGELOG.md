@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Typed answer claims, checked (tools, explorer, skill; no schema change).** `scale graph check-answer`
+  (`scale_check_answer`, the explorer's check_answer) checks an answer's claims against the graph: a value as reported (of a
+  record or one result entry), a relation, a count recomputed from its plan or retrieval, an absence worded as its
+  retrieval's completeness allows, an authors' interpretation with its status; each citation must be that record's or that
+  entry's evidence, a quoted phrase in it (a withheld quote is unverifiable). The explorer counts as support only the
+  records a result returned (rows, groups, hits, retrieved records), never one named only in a plan or an exclusion.
 - **Retrieval, grounding and patterns made stricter (tools; no schema change).** A pattern's match is judged on the
   evidence it adds, only the result entries it binds included, as a row would be; too many matches leave it undecided. A
   plan key the engine does not read is named wherever it is. `scale_retrieve` reads one snapshot (never a document and a

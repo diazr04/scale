@@ -13,6 +13,7 @@ allowed-tools:
   - Bash(scale graph explain:*)   # a plan diagnosed on the document, with suggested repairs
   - Bash(scale graph retrieve:*)   # several routes reconciled by code, with completeness
   - Bash(scale graph pattern:*)   # reusable plan patterns
+  - Bash(scale graph check-answer:*)   # an answer's typed claims checked against the graph
   - Bash(scale graph query:*)   # patterns, filters, evidence search, dated paths
   - Bash(scale graph search:*)   # evidence by words and meaning (vectors + BM25)
   - Bash(scale graph recipe:*)   # a preparation read whole: its stages and steps in order
@@ -119,6 +120,11 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
    only one route found, and take the wording of an absence from its
    `completeness` ("not found by these routes" unless it says the routes are exhaustive). Patterns for common plans:
    `scale graph pattern` (docs/answering.md, "Retrieval and reconciliation").
+   Before presenting an answer, write its factual claims as typed claims (a value, a relation, a count with the plan
+   that recomputes it, an absence with the retrieval it rests on, an authors' interpretation with its status, each
+   cited) and run `scale graph check-answer <graph> claims.json`: fix or drop every claim that fails, and say which are
+   unverifiable (a quote withheld for copyright). The check is structural; whether a sentence says what its evidence
+   says stays your judgment and the reader's.
 5. **Read the kind of answer and the coverage:** `answered`; `no_matching_record` (none in this
    graph, which says nothing about the literature); `missing_context` (records match but a value
    needed is missing or in another unit; see `excluded` and `missing_context`); `schema_gap` (the
