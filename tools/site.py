@@ -7,6 +7,8 @@
 * ``data/graphs.json``, the graphs the explorer offers, and ``data/graphs/<id>.json``: the curated graphs
   (``graphs/*``), each built from its parts as ``scale graph build`` does (the examples are not offered);
 * ``data/query-graph.md``, the query-graph skill, which a question asked in the page follows;
+* ``data/schemas/<version>.json``, each schema version an offered graph pins, as its labels (module, properties) and
+  link types (module, from, to), so the explorer says how much of the schema a graph uses and shows the whole of it;
 * ``data/leaderboard.json``, the contributors of catal-commons scored and ranked from its ``contributors.yaml``
   (``commons.boards``: all time and the last 90 days, with how scoring works; the reach of each source is the web
   service's to count, so the page asks the service for it when one is set up);
@@ -44,6 +46,18 @@ def _entry(doc: dict, gid: str, origin: str) -> dict:
             "schema_version": g.get("schema_version"), "data_status": g.get("data_status") or "curated",
             "nodes": len(doc.get("nodes") or []), "links": len(doc.get("links") or []), "from": origin,
             "path": f"data/graphs/{gid}.json"}
+
+
+def schema_summary(repo: Path, version: str) -> dict:
+    """A schema version as the explorer shows it: every label (its module and properties) and every link type (its
+    module and the labels it goes from and to), sorted; the spec the version pins, not what any graph uses."""
+    from . import pgraph
+    spec = pgraph.load_spec(pgraph.spec_for(Path(repo), version, None, None))
+    return {"schema": spec.get("schema"), "version": spec.get("version") or version,
+            "labels": {k: {"module": v.get("module"), "properties": sorted(v.get("properties") or {})}
+                       for k, v in sorted((spec.get("nodes") or {}).items())},
+            "edges": {k: {"module": v.get("module"), "from": sorted(v.get("from") or []), "to": sorted(v.get("to") or [])}
+                      for k, v in sorted((spec.get("edges") or {}).items())}}
 
 
 def questions(folder: Path) -> list[dict]:
@@ -188,6 +202,8 @@ def build(repo: Path, out: Path) -> dict:
     header = repo / layout.GRAPHS / "catal-commons" / "parts" / "header.json"
     commons_version = json.loads(header.read_text(encoding="utf-8"))["graph"]["schema_version"] if header.is_file() else None
     write_canonical(out / "data" / "graphs.json", {"graphs": entries, "commons_schema_version": commons_version})
+    for v in sorted({e["schema_version"] for e in entries if e.get("schema_version")} | ({commons_version} - {None})):
+        write_canonical(out / "data" / "schemas" / f"{v}.json", schema_summary(repo, v))
     answering, propose = answering_parts(_skill_body(repo, "query-graph"))
     (out / "data" / "query-graph.md").write_text(answering, encoding="utf-8")            # the page's answering prompt
     (out / "data" / "query-graph-propose.md").write_text(propose, encoding="utf-8")      # fetched for a proposal

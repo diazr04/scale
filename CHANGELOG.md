@@ -8,6 +8,10 @@
   each source's records and the shared records of its namespace, every quote withheld), for the commons intake and a
   person's review. Records that belong to no source (a data file added on its own, the project and lab) are left out
   and said; a graph that is not public is never contributed.
+- **The explorer shows a graph's schema as the version defines it (site; no schema change).** The site build publishes
+  each pinned schema version whole (`data/schemas/<version>.json`: every label and link type); a graph's Schema line
+  says how much of it the graph uses ("24 of 57 labels · 20 of 102 link types in use"), and the schema view can show
+  every label of the version, those the graph does not use greyed with the link types they can take.
 - **The short path is the default (tools, explorer, service, skill; no schema change).** `scale graph query` on one
   graph prints the summary unless a format is named (`--format json` for the whole result, which scripts and `scale
   gap from-query` read; `--format model` with `--offset` and `--page-size` for pages with evidence). A claim's `cite:

@@ -703,3 +703,22 @@ def test_a_public_private_graph_is_contributed_signed_in_one_file_per_source():
     assert 'level === "personal" && GH_LOGIN' in js and "for (const [i, f] of files.entries())" in js
     assert "commons.contribution_files(" in worker and '"files": files' in worker
     assert 'prUrl: l.prUrl || ""' in add and "async function contributed(id, url)" in add
+
+
+def test_each_pinned_schema_version_is_published_whole(built):
+    """Two graphs of one version show the same schema: the page reads the version's own labels and link types, not
+    those a graph happens to use."""
+    from scale import pgraph
+    out, _ = built
+    data = json.loads((out / "data/graphs.json").read_text())
+    versions = {e["schema_version"] for e in data["graphs"] if e.get("schema_version")} | {data["commons_schema_version"]}
+    for v in versions - {None}:
+        s = json.loads((out / f"data/schemas/{v}.json").read_text())
+        spec = pgraph.load_spec(pgraph.spec_for(REPO, v, None, None))
+        assert s["version"] == v and set(s["labels"]) == set(spec["nodes"]) and set(s["edges"]) == set(spec["edges"])
+        used = json.loads((out / f"data/graphs/{next(e['id'] for e in data['graphs'] if e.get('schema_version') == v)}.json").read_text()) \
+            if any(e.get("schema_version") == v for e in data["graphs"]) else None
+        if used:
+            assert {n["label"] for n in used["nodes"]} <= set(s["labels"])
+    js = (REPO / "site/explorer.js").read_text()
+    assert "data/schemas/" in js and "of ${nl} labels" in js and 'id="schema-all"' in js
