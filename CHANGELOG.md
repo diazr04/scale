@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **catal-commons pins the current schema (graphs; no schema change).** The commons was moved by `scale graph upgrade
+  --write` from the version it was started under to the current one, every record id kept; no step rewrites a record or
+  asks the checklist for more. The intake takes a contribution at or below the commons' version, so graphs made in the
+  explorer at the current version can be contributed.
 - **The explorer shows a graph's schema as the version defines it (site; no schema change).** The site build publishes
   each pinned schema version whole (`data/schemas/<version>.json`: every label and link type); a graph's Schema line
   says how much of it the graph uses ("24 of 57 labels · 20 of 102 link types in use"), and the schema view can show
