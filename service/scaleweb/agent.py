@@ -181,7 +181,8 @@ def answer(graph_path: Path, question: str, client, model: str, max_turns: int, 
         _tool("pattern", "Reusable plan patterns (no name: the list), or one compiled to a plan with params.",
               {"name": {"type": "string"}, "params": {"type": "object"}}),
         _tool("render_answer", "Write the answer from its typed claims so each fact is written once (scale graph "
-              "render-answer): lead, claims, limits; returns cited Markdown.",
+              "render-answer): lead, claims (cite: auto cites a record's own evidence), limits; returns cited Markdown "
+              "and its check: fix what it lists and render again.",
               {"claims": {"type": "array", "items": {"type": "object"}}, "lead": {"type": "string"},
                "limits": {"type": "string"}}, ["claims", "lead"]),
         _tool("check_answer", "Check the answer's typed claims (values, relations, counts, absences, interpretations, "

@@ -56,8 +56,10 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
 ## Procedure
 
 Start from the one-page reference, `docs/plan-cheatsheet.md` (a plan, the reasoning constructs, the answering
-order); read docs/querying.md only for a detail it points to. Look at a result with `--format summary` (`view:
-summary`) before reading it in full, and read in full only what the answer will cite.
+order); read docs/querying.md only for a detail it points to. `scale graph query` prints a summary of the result
+(`view: summary`); read pages with evidence (`--format model --offset N`) only for what the answer will cite, and
+the whole result (`--format json`) only when a script reads it. The final answer is the one `scale graph
+render-answer` writes from the claims (step 4).
 
 1. **Name the distinctions** the question needs (a composition, a feed, a driving force, a control,
    a date, an evidence path, each link type the question names). "Which observations support this
@@ -113,7 +115,8 @@ summary`) before reading it in full, and read in full only what the answer will 
    whatever else the records hold: the record that reaches a 5 nm size or an ordered phase with other elements
    is found too, and is often the one that says how (for a proposal, step 6's `scripts/precedents.py` does this with
    one plan).
-4. **Run it:** `scale graph query <graph> plan.yaml --format markdown` (or `scale call query`). Before reading an empty
+4. **Run it:** `scale graph query <graph> plan.yaml` (the summary; `--format model` for pages with evidence, or
+   `scale call query`). Before reading an empty
    or small answer as an absence, run `scale graph explain <graph> plan.yaml`: it says which step kept nothing and why
    (a label the graph never links that way, a unit no value is in, an id it does not have) and suggests repairs, which you
    decide on. Run the plans of a
@@ -131,9 +134,13 @@ summary`) before reading it in full, and read in full only what the answer will 
    on before writing the answer or its first claim; claims check what was found, they never replace finding more.
    Before presenting an answer, write its factual claims as typed claims (a value, a relation, a count with the plan
    that recomputes it, an absence with the retrieval it rests on, an authors' interpretation with its status, each
-   cited) and run `scale graph check-answer <graph> claims.json --answer answer.md`: fix or drop every claim that
-   fails, say which are unverifiable (a quote withheld for copyright), and give every number and record the answer
-   states that the coverage lists a claim, or label it as your own computation (`own: {text, note}`), or drop it.
+   cited, `cite: auto` taking its record's evidence) and write the answer from them with one command: `scale graph
+   render-answer <graph> claims.json --lead "..." --limits "..." --out answer.md`. It writes each fact once (a
+   values table, relations, counts, the authors' readings, what is missing, your own computations) and checks the
+   claims and your lead and limits: fix or drop every claim that fails, say which are unverifiable (a quote withheld
+   for copyright), and give every number and record it lists a claim, or label it as your own computation (`own:
+   {text, note}`), or drop it; run it again until it passes, and give `answer.md` as the answer. (`scale graph
+   check-answer <graph> claims.json --answer answer.md` checks an answer written another way.)
    Before writing that the graph or its records do not hold something (a date, a basis, an outcome, a comparison),
    profile those records (`scale graph profile <graph> --label L | --edge E | --plan plan.yaml --var x`): most such
    sentences are about a field never read. Each that remains needs an absence claim whose `says` quotes it, or the

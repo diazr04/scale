@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The short path is the default (tools, explorer, service, skill; no schema change).** `scale graph query` on one
+  graph prints the summary unless a format is named (`--format json` for the whole result, which scripts and `scale
+  gap from-query` read; `--format model` with `--offset` and `--page-size` for pages with evidence). A claim's `cite:
+  auto` cites its record's own evidence, and `scale graph render-answer` (`scale_render_answer`) checks the answer it
+  writes (the claims, and the numbers, records and absences in the lead and limits that no claim backs), writes it with
+  `--out` and exits 1 until it passes; the skill makes it the way the final answer is written.
 - **Fewer tokens per answer (tools, explorer, service, skill; no schema change).** A query's `view: summary` (`--format
   summary`) gives a short read of a result (sizes, distinct records, stages, what was left out, the first rows, no
   evidence) before reading it in full; `scale graph render-answer` (`scale_render_answer`) writes the answer from its

@@ -235,11 +235,14 @@ TOOLS: list[dict] = [
         "description": "Write the answer from its typed claims, so each fact is written once: lead (your one to three "
                        "sentences) then the values as one table with citations, relations and counts, the authors' "
                        "readings, what is missing (in each absence's wording) and your own computations, and a Limits "
-                       "line; a claim's says is its sentence. Ids shortened against the graph's prefix. Returns "
-                       "markdown; check it with scale_check_answer (claims and answer).",
+                       "line; a claim's says is its sentence. Ids shortened against the graph's prefix. cite: auto "
+                       "cites a claim's own record evidence (no locator copied by hand). It checks the answer too, as "
+                       "scale_check_answer would: returns markdown and check (summary, the failing claims' reasons, and "
+                       "the numbers, records and absences in your lead and limits that no claim backs); fix what check "
+                       "lists and render again. This is the way to write the final answer.",
         "input_schema": {"type": "object", "required": ["claims", "lead"], "properties": {**_DOC,
             "claims": {"type": "array", "items": {"type": "object"}}, "lead": {"type": "string"},
-            "limits": {"type": "string"}}},
+            "limits": {"type": "string"}, "domain": {"type": "string"}}},
     },
     {
         "name": "scale_pattern",
@@ -1027,12 +1030,15 @@ class ScaleToolkit:
                                       evidence_index=self._index(path, doc) if path else None, answer=answer)
 
     def _scale_render_answer(self, claims: list, lead: str, document: dict | None = None, path: str | None = None,
-                             limits: str | None = None) -> dict:
+                             limits: str | None = None, domain: str | None = None) -> dict:
         from . import answering
         if document is not None and path:
             raise ScaleError("give a document or a path, not both")
         doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
-        return answering.render_answer(doc, claims, lead, limits)
+        search = (lambda q, k, mode, before: self._scale_search(q, path, k=k, mode=mode, published_before=before)) \
+            if path else None
+        return answering.render_answer(doc, claims, lead, limits, spec=self._doc_spec(doc, domain), search=search,
+                                       evidence_index=self._index(path, doc) if path else None)
 
     def _scale_pattern(self, name: str | None = None, params: dict | None = None) -> dict:
         from . import answering

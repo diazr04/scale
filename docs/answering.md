@@ -65,8 +65,10 @@ behind this, answers whose writers turned to claims early were less complete).
    in pages (`offset`, `page_size`, `page.next`); a result entry is a record of its own (`record#path`).
 7. **Write** the answer from its claims (`scale graph render-answer`, `scale_render_answer`: the lead in the writer's
    words, then the values as one table with citations, relations, counts, the authors' readings, what is missing and
-   own computations, each fact written once). Look at results with `view: summary` first (sizes, stages, the first
-   rows, no evidence) and read in full only what the answer cites. Each claim comes from the rows and groups the routes returned, cited to their evidence (below); the authors'
+   own computations, each fact written once). A claim's `cite: auto` cites its record's own evidence (the first
+   distinct sources and locators), so a writer never copies a locator; the command checks the claims and the lead and
+   limits as below, and exits 1 until they pass. Look at results in the summary first (`scale graph query`'s default,
+   `view: summary`: sizes, stages, the first rows, no evidence) and read with evidence only what the answer cites. Each claim comes from the rows and groups the routes returned, cited to their evidence (below); the authors'
    readings apart. Then **check** the claims (`scale graph check-answer`, `scale_check_answer`, the explorer's
    check_answer): typed as a value (a record's or a result entry's value as reported), a relation, a count (recomputed
    from its plan or retrieval), an absence (its wording against the retrieval's completeness) or an interpretation (a

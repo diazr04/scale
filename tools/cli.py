@@ -229,8 +229,24 @@ def cmd_graph_check_answer(args):
 def cmd_graph_render_answer(args):
     from . import answering
     doc = load_doc(args.file)
-    res = answering.render_answer(doc, load_doc(args.claims), args.lead, args.limits)
-    print(res["markdown"], end="")
+    index, search = _search_adapter(args, doc)
+    claims = load_doc(args.claims)
+    needs = "text" in json.dumps(claims)
+    res = answering.render_answer(doc, claims, args.lead, args.limits, spec=_graph_spec(args, doc), search=search,
+                                  evidence_index=index() if needs else None)
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(res["markdown"], encoding="utf-8")
+        print(f"wrote {args.out}", file=sys.stderr)
+    else:
+        print(res["markdown"], end="")
+    chk = res["check"]
+    if chk["passes"]:
+        print(f"check: passes ({chk['summary']['pass']} claims pass, {chk['summary']['own']} own)", file=sys.stderr)
+        return 0
+    print("check: fix these, then render again\n" + json.dumps({k: v for k, v in chk.items() if k != "passes" and v},
+                                                               indent=1, ensure_ascii=False), file=sys.stderr)
+    return 1
 
 
 def cmd_graph_pattern(args):
@@ -757,6 +773,8 @@ def cmd_graph_query(args):
         from . import federation
         if args.plan is not None or args.index:
             raise ScaleError("with --graph, give only the plan (each graph's index is the one beside it)")
+        if args.format in ("summary", "model"):
+            raise ScaleError(f"--format {args.format} reads one graph's result: a query across graphs gives json or markdown")
         res = federation.run(_federated_members(args), load_doc(args.file),
                              federation.load_identity_map(args.identity_map) if args.identity_map else None)
         _emit(res, args, federation.render_markdown(res))
@@ -772,12 +790,24 @@ def cmd_graph_query(args):
     if plan.get("text"):
         ix = index_for(_index_stem(args.file, args.index), doc)    # only an index of this document, else built from it
     res = pgraph_query.run(doc, spec, plan, ix)
-    if getattr(args, "format", None) == "summary":     # a short read first: what the result holds, no evidence
+    ok = 0 if res["status"] in ("answered", "no_matching_record", "missing_context", "schema_gap") else 1
+    fmt = args.format or "summary"
+    if fmt == "summary":            # the default: a short read first (what the result holds, no evidence)
         from .modelview import pack_summary
-        print(json.dumps(pack_summary(res), indent=2, ensure_ascii=False, default=str))
-        return 0
+        out = pack_summary(res)
+        if out.get("more"):
+            out["more"] = {"next": "--format model (pages with evidence, --offset N) or --format json (all of it)",
+                           "note": out["more"].get("note")}
+        args.format = "json"
+        _emit(out, args)
+        return ok
+    if fmt == "model":              # pages of the rows with their evidence, each quote and source once
+        from .modelview import pack_query
+        args.format = "json"
+        _emit(pack_query(res, args.offset or 0, args.page_size, doc), args)
+        return ok
     _emit(res, args, pgraph_query.render_markdown(res))
-    return 0 if res["status"] in ("answered", "no_matching_record", "missing_context", "schema_gap") else 1
+    return ok
 
 
 def cmd_graph_plot_data(args):
@@ -1636,7 +1666,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("render-answer", cmd_graph_render_answer, "write an answer from its typed claims (each fact once: a values "
              "table with citations, relations, counts, the authors' readings, what is missing, own computations)", gr)
     sp.add_argument("file"); sp.add_argument("claims"); sp.add_argument("--lead", required=True)
-    sp.add_argument("--limits")
+    sp.add_argument("--limits"); sp.add_argument("--spec")
+    sp.add_argument("--out", help="write the answer here (the check is printed either way)")
     sp = add("pattern", cmd_graph_pattern, "list the reusable query patterns, or compile one to a plan", gr)
     sp.add_argument("name", nargs="?"); sp.add_argument("--params", help="the pattern's parameters as JSON"); out_opts(sp)
     sp = add("profile", cmd_graph_profile, "what a set of records holds: every property in use, how many fill it, its "
@@ -1748,7 +1779,10 @@ def build_parser() -> argparse.ArgumentParser:
              "--graph, over several graphs without merging them", gr)
     sp.add_argument("file", help="the graph (or, with --graph, the plan)"); sp.add_argument("plan", nargs="?")
     sp.add_argument("--index"); sp.add_argument("--spec")
-    federation_opts(sp); out_opts(sp, ("json", "markdown", "summary"))
+    federation_opts(sp); out_opts(sp, ("summary", "json", "markdown", "model"))
+    sp.set_defaults(format=None)    # one graph: the summary first; several (--graph): the full result
+    sp.add_argument("--offset", type=int, help="with --format model: the first row (or group) of the page")
+    sp.add_argument("--page-size", type=int, help="with --format model: rows (or groups) per page")
     sp = add("plot-data", cmd_graph_plot_data, "the data of a chart (docs/analyze.md): typed points as reported, by "
              "panel (never two units or contexts on one axis), with their records, evidence and what was left out; "
              "--suggest proposes charts", gr)

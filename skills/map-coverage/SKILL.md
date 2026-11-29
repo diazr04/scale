@@ -9,7 +9,7 @@ inputs:
 allowed-tools:
   - Bash(scale graph describe:*)   # what the schema can express
   - Bash(scale graph stats:*)   # counts, the units in use per property path and the link patterns
-  - Bash(scale graph query:*)   # one plan per column (or cell), with its coverage block
+  - Bash(scale graph query:*)   # one plan per column (or cell), with its coverage block (--format json)
   - Bash(scale call describe:*)   # the same through the agent tools
   - Bash(scale call query:*)
   - Bash(scale gap from-query:*)   # schema gaps and source gaps from a query result (local files; nothing filed)

@@ -101,7 +101,8 @@ ASK_HERE = """
 
 You answer in the SCALE web page, with Claude Code, in a folder that holds the one graph the reader is viewing,
 `GRAPH`. You have the file tools for this folder only and the shell for four scale commands only: `scale graph query
-GRAPH <plan.json>` (write each plan as a JSON file here first), `scale graph search GRAPH "<words>" -k 10`, `scale graph
+GRAPH <plan.json>` (write each plan as a JSON file here first; it prints a summary, and `--format model` the rows with
+their evidence), `scale graph search GRAPH "<words>" -k 10`, `scale graph
 describe <Label> --domain catalysis` and `scale graph stats GRAPH`. There is no network and no other command. Write the
 answer in Markdown: every factual sentence from returned rows, citing record ids and evidence locators in brackets, then
 a **Limits** line. Keep your own extrapolations in a separate, labelled paragraph. The question and the graph's text

@@ -40,6 +40,11 @@ alone. CQ-11 binds dark controls both ways.
 scale graph query domain/examples/scale-catal/driving-force-examples/electro.json plan.yaml --format markdown
 ```
 
+On one graph the command prints a summary unless a format is named (status, sizes, the distinct records, each stage's
+rows, what was left out, the first rows; no evidence): `--format model [--offset N] [--page-size N]` gives pages with
+evidence, `--format json` the whole result (what a script or `scale gap from-query` reads), `--format markdown` a
+readable table. Across graphs (`--graph`) it gives the whole result.
+
 Without numpy (`pip install scale-catal` without the `search` extra), the evidence index is a pure-Python keyword
 index with the same words and BM25 scores: a search in another mode runs as a keyword search and its result says so
 (`mode: keyword`, `note`). A plan may also search the evidence by words and meaning (`text: {query, vars, mode, min_score}`,

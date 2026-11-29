@@ -427,12 +427,29 @@ def _entry(rec: dict, ptr: str) -> tuple[str, Any, Any] | None:
     return None
 
 
+AUTO_CITES = 3          # cite: auto names at most this many of the evidence items (source and locator), first first
+
+
+def _auto_cites(cites: Any, items: list[dict]) -> Any:
+    """``cite: auto``: the citations are the evidence of what the claim is about, its first distinct sources and
+    locators (no quote), so a writer never copies a locator by hand. Anything else is returned as given."""
+    if cites != "auto":
+        return cites
+    out = []
+    for it in items:
+        if isinstance(it, dict) and it.get("source") and it.get("locator"):
+            ct = {"source": it["source"], "locator": it["locator"]}
+            if ct not in out:
+                out.append(ct)
+    return out[:AUTO_CITES]
+
+
 def _check_cites(cites: Any, items: list[dict], what: str) -> list[str]:
     """Each citation's source and locator name one of ``items`` (the evidence of what the claim is about); a quoted
     phrase is in that item's quote (a quote withheld for copyright cannot be checked, and is said so)."""
     out = []
     if not cites:
-        return [f"no citation: a factual claim cites the evidence of {what}"]
+        return [f"no citation: a factual claim cites the evidence of {what} (cite: auto takes it from the record)"]
     for c in cites if isinstance(cites, list) else [cites]:
         if not isinstance(c, dict) or not c.get("source") or not c.get("locator"):
             out.append(f"a citation names its source and locator: {c!r}")
@@ -620,6 +637,7 @@ def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict]
     for i, c in enumerate(claims):
         kind = c.get("kind") if isinstance(c, dict) else None
         reasons: list[str] = []
+        resolved: Any = None
         if kind not in CLAIM_KINDS:
             out.append({"index": i, "kind": kind, "verdict": "fail", "reasons": [f"kind is one of {', '.join(CLAIM_KINDS)}"]})
             continue
@@ -663,7 +681,8 @@ def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict]
                                 same = a_ == b_
                             if not same:
                                 reasons.append(f"{k}: the claim says {a_!r}, the record {b_!r}")
-                reasons += _check_cites(c.get("cite"), items, c.get("record"))
+                resolved = _auto_cites(c.get("cite"), items)
+                reasons += _check_cites(resolved, items, c.get("record"))
         elif kind == "relation":
             types = g.edge_types(c.get("edge") or "")
             links = [lk for lk in g.out.get(c.get("from"), []) if lk["type"] in types and lk["target"] == c.get("to")]
@@ -672,7 +691,8 @@ def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict]
             else:
                 items = [ev for lk in links for ev in lk["props"].get("evidence") or []] \
                     or [ev for n in (c.get("from"), c.get("to")) for ev in (g.nodes[n]["props"].get("evidence") or [])]
-                reasons += _check_cites(c.get("cite"), items, f"{c.get('from')} {c.get('edge')} {c.get('to')}")
+                resolved = _auto_cites(c.get("cite"), items)
+                reasons += _check_cites(resolved, items, f"{c.get('from')} {c.get('edge')} {c.get('to')}")
         elif kind == "count":
             got = None
             if "plan" in c:
@@ -734,9 +754,11 @@ def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict]
                     reasons.append(f"status: the claim says {c['status']!r}, the record {status!r}")
                 if not any(ev.get("source") == c["attributed_to"] for ev in p.get("evidence") or []):
                     reasons.append(f"{c['record']} is not reported in {c['attributed_to']}")
-                reasons += _check_cites(c.get("cite"), list(p.get("evidence") or []), c.get("record"))
+                resolved = _auto_cites(c.get("cite"), list(p.get("evidence") or []))
+                reasons += _check_cites(resolved, list(p.get("evidence") or []), c.get("record"))
         verdict = "pass" if not reasons else ("unverifiable" if all(r.startswith("unverifiable") for r in reasons) else "fail")
-        out.append({"index": i, "kind": kind, "verdict": verdict, **({"reasons": reasons} if reasons else {})})
+        out.append({"index": i, "kind": kind, "verdict": verdict, **({"reasons": reasons} if reasons else {}),
+                    **({"cite": resolved} if c.get("cite") == "auto" and isinstance(resolved, list) else {})})
     summary = {v: sum(1 for x in out if x["verdict"] == v) for v in ("pass", "fail", "unverifiable", "own")}
     cov = coverage(answer, claims, doc) if isinstance(answer, str) else None
     return {"claims": out, "summary": summary, **({"coverage": cov} if cov else {}),
@@ -758,15 +780,31 @@ def _cites(c: dict, prefix: str | None, rid: str | None = None) -> str:
     return " ".join(dict.fromkeys(out))
 
 
-def render_answer(doc: dict, claims: list[dict], lead: str, limits: str | None = None, short_ids: bool = True) -> dict:
+def render_answer(doc: dict, claims: list[dict], lead: str, limits: str | None = None, short_ids: bool = True,
+                  spec: dict | None = None, search: Callable[..., dict] | None = None, graph=None,
+                  evidence_index=None) -> dict:
     """An answer written from its typed claims, so each fact is written once: the lead (the writer's own sentences),
     then the values as one table (record, what, the value as reported, its citation), the relations and counts, the
     authors' readings, what is missing (each absence in the wording its claim states) and the writer's own
     computations, then a Limits line. A claim's ``says`` is its sentence where it gives one. Ids are shortened against
-    the graph's common prefix (~), said once. Returns {markdown, id_prefix}; check it with check_answer and the
-    claims."""
+    the graph's common prefix (~), said once. A claim's ``cite: auto`` is filled from its record's evidence. With the
+    schema (``spec``) the claims are checked as check_answer checks them, and the lead and Limits (the writer's own
+    words) for numbers, records and absences no claim backs: returns {markdown, id_prefix, check}, where check holds
+    the summary, each failing claim's reasons and that coverage, so one call writes and checks the answer."""
     if not isinstance(claims, list) or not isinstance(lead, str) or not lead.strip():
         raise ScaleError("render an answer from a lead (its first one to three sentences) and a list of claims")
+    check = None
+    if spec is not None:
+        rep = check_answer(doc, spec, claims, search, graph, evidence_index)
+        claims = [({**c, "cite": r["cite"]} if isinstance(c, dict) and "cite" in r else c)
+                  for c, r in zip(claims, rep["claims"])]
+        cov = coverage("\n\n".join(x for x in (lead, limits or "") if x), claims, doc)
+        check = {"summary": rep["summary"],
+                 "failures": [{k: r[k] for k in ("index", "kind", "verdict", "reasons") if k in r}
+                              for r in rep["claims"] if r["verdict"] in ("fail", "unverifiable")],
+                 "own_words": {k: cov[k] for k in ("numbers_not_claimed", "records_not_claimed",
+                                                   "negative_statements_not_claimed")},
+                 "passes": not rep["summary"]["fail"] and cov["complete"]}
     nodes = {n["id"]: n for n in doc.get("nodes") or []}
     prefix = None
     if short_ids:
@@ -817,4 +855,4 @@ def render_answer(doc: dict, claims: list[dict], lead: str, limits: str | None =
         lines += ["", f"**Limits.** {limits.strip()}"]
     if prefix:
         lines += ["", f"(~ stands for {prefix})"]
-    return {"markdown": "\n".join(lines) + "\n", "id_prefix": prefix}
+    return {"markdown": "\n".join(lines) + "\n", "id_prefix": prefix, **({"check": check} if check else {})}

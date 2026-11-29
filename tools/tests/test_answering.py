@@ -352,3 +352,68 @@ def test_an_answer_rendered_from_its_claims_writes_each_fact_once_and_is_covered
     assert "| t1 | temperature | 250 °C | [~" in md and md.rstrip().endswith(f"(~ stands for {r['id_prefix']})")
     assert "Not found by these routes: No test above 900 °C was found." in md and "523 K (250 °C converted)" in md
     assert answering.coverage(md, claims + [{"kind": "own", "text": "900", "note": "a threshold"}], doc)["complete"]
+
+
+def test_cite_auto_takes_the_records_own_evidence_and_passes(doc, spec):  # noqa: F811
+    val = {"kind": "value", "record": "ex:r/test/t1", "path": "temperature", "value": {"value": 250, "unit": "°C"},
+           "cite": "auto"}
+    rel = {"kind": "relation", "from": "ex:r/test/t2", "edge": "CONTROL_FOR", "to": "ex:r/test/t1", "cite": "auto"}
+    interp = {"kind": "interpretation", "record": "ex:r/claim/own", "status": "proposed", "attributed_to": S1,
+              "cite": "auto"}
+    wrong = {**val, "value": {"value": 260, "unit": "°C"}}               # auto cites; it never makes a wrong value right
+    res = answering.check_answer(doc, spec, [val, rel, interp, wrong])
+    assert verdicts(res) == ["pass", "pass", "pass", "fail"]
+    assert res["claims"][0]["cite"] == [{"source": S1, "locator": "p. 1"}]
+    assert all(c["source"] and c["locator"] for c in res["claims"][1]["cite"])
+    assert "cite" not in answering.check_answer(doc, spec, [{**val, "cite": [{"source": S1, "locator": "p. 1"}]}])["claims"][0]
+
+
+def test_render_answer_cites_and_checks_in_one_call(doc, spec):  # noqa: F811
+    val = {"kind": "value", "record": "ex:r/test/t1", "path": "temperature", "value": {"value": 250, "unit": "°C"},
+           "cite": "auto"}
+    ok = answering.render_answer(doc, [val], "One test ran at 250 °C.", "Three tests in this graph.", spec=spec)
+    assert ok["check"]["passes"] and ok["check"]["failures"] == [] and "p. 1]" in ok["markdown"]
+    bad = answering.render_answer(doc, [val, {**val, "value": {"value": 260, "unit": "°C"}}],
+                                  "One test ran at 250 °C, another at 480 °C.", "The graph holds no test above 500 °C.",
+                                  spec=spec)
+    chk = bad["check"]
+    assert not chk["passes"] and [f["index"] for f in chk["failures"]] == [1]
+    assert "480" in chk["own_words"]["numbers_not_claimed"]
+    assert chk["own_words"]["negative_statements_not_claimed"]
+    assert "check" not in answering.render_answer(doc, [val], "One test.")     # no schema: rendering alone
+
+
+def test_the_query_command_prints_a_summary_unless_a_format_is_named(tmp_path, capsys):
+    import json
+    from conftest import REPO
+    from scale.cli import main
+    g = REPO / "domain/examples/scale-catal/product-measurement-examples/selectivity-basis.json"
+    (tmp_path / "plan.json").write_text(json.dumps({"match": {"label": "CatalyticTest", "as": "t"}, "return": ["t.name"],
+                                                    "evidence": True}))
+    assert main(["--repo", str(REPO), "graph", "query", str(g), str(tmp_path / "plan.json")]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["view"]["name"] == "summary" and "evidence" not in json.dumps(out["rows"])
+    assert main(["--repo", str(REPO), "graph", "query", str(g), str(tmp_path / "plan.json"), "--format", "model",
+                 "--page-size", "1"]) == 0
+    page = json.loads(capsys.readouterr().out)
+    assert page["view"]["name"] == "model" and len(page["rows"]) == 1
+    assert main(["--repo", str(REPO), "graph", "query", str(g), str(tmp_path / "plan.json"), "--format", "json"]) == 0
+    assert "coverage" in json.loads(capsys.readouterr().out)
+
+
+def test_the_render_command_writes_the_answer_and_exits_1_until_it_checks(tmp_path, capsys):
+    import json
+    from conftest import REPO
+    from scale.cli import main
+    g = REPO / "domain/examples/scale-catal/product-measurement-examples/selectivity-basis.json"
+    doc = json.loads(g.read_text("utf-8"))
+    t = next(n for n in doc["nodes"] if n["label"] == "CatalyticTest" and n["props"].get("evidence"))
+    claims = [{"kind": "relation", "from": t["id"], "edge": e["type"], "to": e["target"], "cite": "auto"}
+              for e in doc.get("edges") or doc.get("links") or [] if e.get("source") == t["id"]][:1]
+    assert claims, "the example has a link from a test"
+    (tmp_path / "c.json").write_text(json.dumps(claims))
+    base = ["--repo", str(REPO), "graph", "render-answer", str(g), str(tmp_path / "c.json"), "--out", str(tmp_path / "a.md")]
+    assert main(base + ["--lead", "The test is linked as shown."]) == 0
+    assert "check: passes" in capsys.readouterr().err and (tmp_path / "a.md").read_text().startswith("The test")
+    assert main(base + ["--lead", "The test ran 17 times at 480 K."]) == 1
+    assert "480" in capsys.readouterr().err
