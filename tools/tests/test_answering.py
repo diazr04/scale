@@ -279,3 +279,13 @@ def test_limit_ties_reads_an_extremum_by_its_number_not_its_record(doc, spec):  
             "order_by": [{"prop": "temp", "desc": True}], "limit": 1}
     assert len(pgraph_query.run(d, spec, {**plan, "limit_ties": True})["groups"]) == 3
     assert any("cut through a tie" in x for x in pgraph_query.run(d, spec, plan)["limitations"])
+
+
+def test_an_interpretation_of_a_hypothesis_reads_its_hypothesis_status(doc, spec):  # noqa: F811
+    import copy
+    d = copy.deepcopy(doc)
+    h = next(n for n in d["nodes"] if n["id"] == "ex:r/hypothesis/h1")
+    h["props"]["hypothesis_status"] = "proposed"
+    c = {"kind": "interpretation", "record": "ex:r/hypothesis/h1", "status": "proposed", "attributed_to": S1,
+         "cite": [{"source": S1, "locator": "p. 1"}]}
+    assert verdicts(answering.check_answer(d, spec, [c, {**c, "status": "supported"}])) == ["pass", "fail"]

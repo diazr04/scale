@@ -596,7 +596,7 @@ def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict]
                 reasons.append(f"{c.get('record')} is not a Claim or Hypothesis of this graph")
             else:
                 p = rec["props"]
-                status = p.get("claim_status") or p.get("status")
+                status = p.get("claim_status") if rec["label"] == "Claim" else p.get("hypothesis_status")
                 if c["status"] != status:
                     reasons.append(f"status: the claim says {c['status']!r}, the record {status!r}")
                 if not any(ev.get("source") == c["attributed_to"] for ev in p.get("evidence") or []):
