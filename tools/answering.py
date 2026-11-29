@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from typing import Any, Callable
 
 from . import pgraph_query
@@ -393,7 +394,7 @@ def pattern(name: str | None = None, params: dict | None = None) -> dict:
 
 
 # ------------------------------------------------------------------------------------------ typed claims and their checks
-CLAIM_KINDS = ("value", "relation", "count", "absence", "interpretation")
+CLAIM_KINDS = ("value", "relation", "count", "absence", "interpretation", "own")
 VALUE_FIELDS = ("value", "lower", "upper", "unit", "bound", "status", "basis")
 IDENTITY_FIELDS = ("kind", "target", "produced_by", "variable", "phase", "stream", "definition", "relative_to",
                    "normalized_by", "as_reported")       # a result's identity and context: checked when a claim states them
@@ -450,7 +451,82 @@ def _check_cites(cites: Any, items: list[dict], what: str) -> list[str]:
 
 
 REQUIRED = {"value": ("record", "value", "cite"), "relation": ("from", "edge", "to", "cite"), "count": ("value",),
-            "absence": ("wording", "retrieve"), "interpretation": ("record", "status", "attributed_to", "cite")}
+            "absence": ("wording", "retrieve"), "interpretation": ("record", "status", "attributed_to", "cite"),
+            "own": ("text", "note")}         # the answer's own computation (a conversion, a sum): labelled, not checked
+
+# numbers in an answer's text that are not findings: years, pages, tables, figures, examples, runs, patent numbers
+_NOT_FINDINGS = re.compile(r"(?:\b(?:p|pp|page|pages|table|tables|fig|figs|figure|figures|example|examples|run|runs|no|"
+                           r"ref|eq|section|chapter|vol|part|bijlage)\.?\s*)(\d[\d,.\-–]*)", re.I)
+_NUMBER = re.compile(r"(?<![\w./#:-])[-−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\w/#:-]*\])")
+_UNIT_AFTER = re.compile(r"\s*(?:%|°|K\b|atm|bar|MPa|kPa|psi|lb|kg|g\b|mg|L\b|l\b|ml|mL|cc|h\b|hr|min|s\b|mol|"
+                         r"mmol|µ|μ|kcal|kJ|eV|cm|mm|nm|Å|m2|m²|ppm)")
+_IDS = re.compile(r"(?:ex|scale|[a-z][a-z0-9-]*):[A-Za-z0-9_.\/#()\-–]+[A-Za-z0-9_)]")
+
+
+def _numbers_of(v: Any) -> set[float]:
+    out: set[float] = set()
+    if isinstance(v, dict):
+        for k in ("value", "lower", "upper"):
+            if pgraph_query._is_number(v.get(k)):
+                out.add(float(v[k]))
+        if isinstance(v.get("as_reported"), str):
+            out |= {float(x.replace(",", "")) for x in re.findall(r"\d+(?:\.\d+)?", v["as_reported"].replace(",", ""))}
+    elif pgraph_query._is_number(v):
+        out.add(float(v))
+    return out
+
+
+def coverage(answer: str, claims: list[dict], doc: dict) -> dict:
+    """What an answer's text states that no typed claim backs: the record ids it cites that no claim names, and the
+    numbers it reports (not years, pages, tables, figures, examples or patent numbers) that no value, count or own claim
+    holds. Each is listed; an answer whose every finding is claimed has none. It reads numbers, not their meaning: a
+    number written another way (1.2 for 1,200) is listed, for the writer to claim or say is their own."""
+    named: set[str] = set()
+    nums: set[float] = set()
+    for c in claims or []:
+        if not isinstance(c, dict):
+            continue
+        for k in ("record", "from", "to", "attributed_to"):
+            if isinstance(c.get(k), str):
+                named.add(c[k].split("#")[0])
+        for ct in c.get("cite") or []:
+            if isinstance(ct, dict) and isinstance(ct.get("source"), str):
+                named.add(ct["source"])
+        if c.get("kind") == "value":
+            nums |= _numbers_of(c.get("value"))
+        elif c.get("kind") == "count" and pgraph_query._is_number(c.get("value")):
+            nums.add(float(c["value"]))
+        elif c.get("kind") == "own" and isinstance(c.get("text"), str):
+            nums |= {float(x) for x in re.findall(r"\d+(?:\.\d+)?", c["text"].replace(",", ""))}
+            nums |= {float(c["value"])} if pgraph_query._is_number(c.get("value")) else set()
+    ids_in_doc = {n["id"] for n in doc.get("nodes") or []}
+    text = answer or ""
+    cited = sorted({m.group(0).rstrip(".,;") for m in _IDS.finditer(text)} & ids_in_doc)
+    plain = _IDS.sub(" ", text)
+    plain = _NOT_FINDINGS.sub(" ", plain)
+    plain = re.sub(r"\b(?:US|GB|DE|FR)\s*\d[\d, ]{4,}\w*", " ", plain)              # patent numbers
+    plain = re.sub(r"\b10\.\d{4,9}[-/][^\s\]),;]+", " ", plain)                      # DOIs and source ids from them
+    plain = re.sub(r"(?m)^\s*(?:\d+[.)]|[-*])\s", " ", plain)                          # list markers
+    plain = re.sub(r"(\d)\s*[-–—]\s*(\d)", r"\1 \2", plain)                            # a range: two numbers
+    found = []
+    for m in _NUMBER.finditer(plain):
+        raw = m.group(0).replace("−", "").lstrip("-")       # a sign or a range's dash: compared by size
+        try:
+            x = float(raw.replace(",", ""))
+        except ValueError:
+            continue
+        if raw.isdigit() and len(raw) == 4 and 1700 <= x <= 2100:                     # a year
+            continue
+        if raw.isdigit() and x < 10 and not _UNIT_AFTER.match(plain, m.end()):         # a small count or ordinal
+            continue
+        found.append((raw, x))
+    uncovered = sorted({raw for raw, x in found if not any(abs(abs(x) - abs(y)) <= 1e-9 * max(1, abs(y)) for y in nums)})
+    unnamed = sorted(i for i in cited if i not in named)
+    return {"numbers": len(found), "numbers_not_claimed": uncovered, "records_cited": len(cited),
+            "records_not_claimed": unnamed,
+            "complete": not uncovered and not unnamed,
+            "note": "every reported number and cited record of the answer should stand in a typed claim (a value as "
+                    "reported, a count, an own computation labelled as such); listed ones are unchecked"}
 
 
 def _value_at(rec: dict, path: str | None, ptr: str | None) -> tuple[Any, list[dict], str | None]:
@@ -477,7 +553,7 @@ def _value_at(rec: dict, path: str | None, ptr: str | None) -> tuple[Any, list[d
 
 
 def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict] | None = None, graph=None,
-                 evidence_index=None) -> dict:
+                 evidence_index=None, answer: str | None = None) -> dict:
     """Check an answer's typed claims against the document: each a value (a record's or a result entry's value as
     reported), a relation (a link between two records), a count (recomputed from its plan or retrieval), an absence (its
     wording against a retrieval's completeness) or an interpretation (an authors' claim or hypothesis with its recorded
@@ -500,6 +576,9 @@ def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict]
             missing.append("plan or retrieve")
         if missing:
             out.append({"index": i, "kind": kind, "verdict": "fail", "reasons": [f"a {kind} claim states {', '.join(missing)}"]})
+            continue
+        if kind == "own":                           # the writer's own computation: shown as such, never checked
+            out.append({"index": i, "kind": kind, "verdict": "own", "note": "the answer's own computation, labelled"})
             continue
         if kind == "value":
             rid, ptr = (c.get("record") or "").partition("#")[::2]
@@ -604,7 +683,8 @@ def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict]
                 reasons += _check_cites(c.get("cite"), list(p.get("evidence") or []), c.get("record"))
         verdict = "pass" if not reasons else ("unverifiable" if all(r.startswith("unverifiable") for r in reasons) else "fail")
         out.append({"index": i, "kind": kind, "verdict": verdict, **({"reasons": reasons} if reasons else {})})
-    summary = {v: sum(1 for x in out if x["verdict"] == v) for v in ("pass", "fail", "unverifiable")}
-    return {"claims": out, "summary": summary,
+    summary = {v: sum(1 for x in out if x["verdict"] == v) for v in ("pass", "fail", "unverifiable", "own")}
+    cov = coverage(answer, claims, doc) if isinstance(answer, str) else None
+    return {"claims": out, "summary": summary, **({"coverage": cov} if cov else {}),
             "note": "structural checks: the records, values, links, counts, completeness and citations a claim names; "
                     "whether its sentence says what the evidence says is a reader's judgment"}

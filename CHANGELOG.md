@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **An answer's text covered by its claims (tools, explorer, service, skill; no schema change).** `check-answer
+  --answer` (`answer` in `scale_check_answer`) lists every number and cited record of the answer's text that no claim backs
+  (years, pages, tables, figures, examples and patent numbers aside); an `own` claim labels the writer's own computation
+  (a conversion, a sum), shown and never checked.
 - **Answer checks made stricter (tools, explorer; no schema change).** A claim states the fields its kind needs (a
   citation its locator; an interpretation its status and source); a value named by a path to one result entry cites only
   that entry's evidence, and a result's kind, product and producer are checked when stated; a count names a variable its

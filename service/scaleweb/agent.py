@@ -174,7 +174,7 @@ def answer(graph_path: Path, question: str, client, model: str, max_turns: int, 
               {"name": {"type": "string"}, "params": {"type": "object"}}),
         _tool("check_answer", "Check the answer's typed claims (values, relations, counts, absences, interpretations, "
               "each cited) against the graph before giving it (scale graph check-answer).",
-              {"claims": {"type": "array", "items": {"type": "object"}}}, ["claims"]),
+              {"claims": {"type": "array", "items": {"type": "object"}}, "answer": {"type": "string"}}, ["claims"]),
     ]
     handlers = {
         "describe": lambda a: kit.call("describe", {"names": a.get("names") or [], "domain": "catalysis",
@@ -192,7 +192,8 @@ def answer(graph_path: Path, question: str, client, model: str, max_turns: int, 
         "retrieve": lambda a: kit.call("retrieve", {"path": graph_path.name, "routes": a["routes"],
                                                     **{k: a[k] for k in ("combine", "intent") if a.get(k) is not None}}),
         "pattern": lambda a: kit.call("pattern", {k: a[k] for k in ("name", "params") if a.get(k) is not None}),
-        "check_answer": lambda a: kit.call("check_answer", {"path": graph_path.name, "claims": a["claims"]}),
+        "check_answer": lambda a: kit.call("check_answer", {"path": graph_path.name, "claims": a["claims"],
+                                                            **({"answer": a["answer"]} if a.get("answer") else {})}),
     }
     system = (_skill(repo, "query-graph") + "\n\n# Working here\n\nYou answer in a web page, through the tools given "
               "(no shell). The graph is the one the user is viewing. Write the answer in Markdown: every factual "

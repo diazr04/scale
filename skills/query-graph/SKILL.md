@@ -123,8 +123,9 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
    `scale graph pattern` (docs/answering.md, "Retrieval and reconciliation").
    Before presenting an answer, write its factual claims as typed claims (a value, a relation, a count with the plan
    that recomputes it, an absence with the retrieval it rests on, an authors' interpretation with its status, each
-   cited) and run `scale graph check-answer <graph> claims.json`: fix or drop every claim that fails, and say which are
-   unverifiable (a quote withheld for copyright). The check is structural; whether a sentence says what its evidence
+   cited) and run `scale graph check-answer <graph> claims.json --answer answer.md`: fix or drop every claim that
+   fails, say which are unverifiable (a quote withheld for copyright), and give every number and record the answer
+   states that the coverage lists a claim, or label it as your own computation (`own: {text, note}`), or drop it. The check is structural; whether a sentence says what its evidence
    says stays your judgment and the reader's.
 5. **Read the kind of answer and the coverage:** `answered`; `no_matching_record` (none in this
    graph, which says nothing about the literature); `missing_context` (records match but a value

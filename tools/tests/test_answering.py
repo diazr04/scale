@@ -168,7 +168,7 @@ def test_a_value_claim_is_checked_against_the_record_and_its_evidence(doc, spec)
     res = answering.check_answer(doc, spec, [ok, wrong_number, wrong_unit, wrong_place, uncited])
     assert verdicts(res) == ["pass", "fail", "fail", "fail", "fail"]
     assert "the claim says 260" in res["claims"][1]["reasons"][0]
-    assert res["summary"] == {"pass": 1, "fail": 4, "unverifiable": 0}
+    assert res["summary"] == {"pass": 1, "fail": 4, "unverifiable": 0, "own": 0}
 
 
 def test_an_entry_claim_cites_only_that_entrys_evidence(doc, spec):  # noqa: F811
@@ -289,3 +289,25 @@ def test_an_interpretation_of_a_hypothesis_reads_its_hypothesis_status(doc, spec
     c = {"kind": "interpretation", "record": "ex:r/hypothesis/h1", "status": "proposed", "attributed_to": S1,
          "cite": [{"source": S1, "locator": "p. 1"}]}
     assert verdicts(answering.check_answer(d, spec, [c, {**c, "status": "supported"}])) == ["pass", "fail"]
+
+
+# ------------------------------------------------------------------------------------------ coverage of an answer's text
+def test_coverage_lists_the_numbers_and_records_no_claim_backs(doc, spec):  # noqa: F811
+    claim = {"kind": "value", "record": "ex:r/test/t1", "path": "temperature", "value": {"value": 250, "unit": "°C"},
+             "cite": [{"source": S1, "locator": "p. 1"}]}
+    answer = ("The test [ex:r/test/t1, p. 1] ran at 250 °C (Table 3, US 1,625,924, 1927), giving 45 % methanol; "
+              "test [ex:r/test/t2, p. 1] ran at 300 °C.\n1. a list item")
+    res = answering.check_answer(doc, spec, [claim], answer=answer)
+    cov = res["coverage"]
+    assert cov["numbers_not_claimed"] == ["300", "45"]               # not the year, table, patent or list number
+    assert cov["records_not_claimed"] == ["ex:r/test/t2"] and not cov["complete"]
+    own = {"kind": "own", "text": "45 %", "note": "my reading of the figure"}
+    more = {**claim, "record": "ex:r/test/t2", "value": {"value": 300, "unit": "°C"}, "cite": [{"source": "ex:r/source/b-1931", "locator": "p. 1"}]}
+    res = answering.check_answer(doc, spec, [claim, own, more], answer=answer)
+    assert res["coverage"]["complete"] and res["summary"]["own"] == 1
+    assert [c["verdict"] for c in res["claims"]] == ["pass", "own", "pass"]
+
+
+def test_a_range_and_thousands_are_numbers_as_written(doc, spec):  # noqa: F811
+    cov = answering.coverage("ran at 340–400 °C and 2,000 lb/in2", [{"kind": "own", "text": "340 400 2000", "note": "x"}], doc)
+    assert cov["numbers_not_claimed"] == []

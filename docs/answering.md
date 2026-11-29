@@ -67,7 +67,10 @@ An answer is found by a small loop, each step leaving something a reader can ins
    claim or hypothesis with its recorded status and source), each with its citations. A citation passes only when its
    source and locator are evidence of that record (of that entry, for a result entry) and a quoted phrase is in that
    item; a quote withheld for copyright is unverifiable, not failed. A record that a result returned only in a plan or
-   an exclusion supports nothing. The check is structural and never says that a sentence is right.
+   an exclusion supports nothing. Given the answer's text (`--answer`), it also lists every number and cited record the
+   text states that no claim backs (`coverage`: years, pages, tables, figures, examples and patent numbers aside); each
+   is claimed, labelled as the writer's own computation (`own: {text, note}`, never checked), or dropped. The check is
+   structural and never says that a sentence is right.
 
 Every host offers the same answering tools, reaching the same code: the agent tools and MCP (`scale_describe`,
 `scale_stats`, `scale_search`, `scale_query`, `scale_ground`, `scale_explain`, `scale_retrieve`, `scale_pattern`,

@@ -205,13 +205,16 @@ TOOLS: list[dict] = [
         "description": "Check an answer's typed claims against a document before giving it: value {record (or "
                        "record#entry), path, value: {value|lower|upper|unit|bound|status}, cite}, relation {from, edge, "
                        "to, cite}, count {value, plan (and var) or retrieve}, absence {wording: none|not_found, retrieve}, "
-                       "interpretation {record (a Claim or Hypothesis), status, attributed_to, cite}; cite is "
+                       "interpretation {record (a Claim or Hypothesis), status, attributed_to, cite}, own {text, note} (your own "
+                       "computation, a conversion or a sum: labelled, never checked); cite is "
                        "[{source, locator, quote}]. A verdict per claim (pass, fail, unverifiable) with its reasons: the "
                        "record exists, the value is as reported, the link is there, the count recomputes, an absence's "
                        "wording matches its retrieval's completeness, each citation is that record's (or that entry's) "
                        "evidence and a quote is in it. Structural checks, never a proof that the sentence is right.",
         "input_schema": {"type": "object", "required": ["claims"], "properties": {**_DOC,
-            "claims": {"type": "array", "items": {"type": "object"}}, "domain": {"type": "string"}}},
+            "claims": {"type": "array", "items": {"type": "object"}},
+            "answer": {"type": "string", "description": "The answer's text: the numbers and record ids it states that no "
+                       "claim backs are listed (coverage)."}, "domain": {"type": "string"}}},
     },
     {
         "name": "scale_pattern",
@@ -981,7 +984,7 @@ class ScaleToolkit:
                                   page_size=page_size)
 
     def _scale_check_answer(self, claims: list, document: dict | None = None, path: str | None = None,
-                            domain: str | None = None) -> dict:
+                            domain: str | None = None, answer: str | None = None) -> dict:
         from . import answering
         if document is not None and path:
             raise ScaleError("give a document or a path, not both")
@@ -989,7 +992,7 @@ class ScaleToolkit:
         search = (lambda q, k, mode, before: self._scale_search(q, path, k=k, mode=mode, published_before=before)) \
             if path else None
         return answering.check_answer(doc, self._doc_spec(doc, domain), claims, search,
-                                      evidence_index=self._index(path, doc) if path else None)
+                                      evidence_index=self._index(path, doc) if path else None, answer=answer)
 
     def _scale_pattern(self, name: str | None = None, params: dict | None = None) -> dict:
         from . import answering

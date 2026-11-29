@@ -204,7 +204,9 @@ def cmd_graph_check_answer(args):
     index, search = _search_adapter(args, doc)
     claims = load_doc(args.claims)
     needs = "text" in __import__("json").dumps(claims)
-    res = answering.check_answer(doc, _graph_spec(args, doc), claims, search, evidence_index=index() if needs else None)
+    answer = Path(args.answer).read_text() if args.answer else None
+    res = answering.check_answer(doc, _graph_spec(args, doc), claims, search, evidence_index=index() if needs else None,
+                                 answer=answer)
     _emit(res, args)
     return 0 if not res["summary"]["fail"] else 1
 
@@ -1602,6 +1604,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("check-answer", cmd_graph_check_answer, "check an answer's typed claims (values, relations, counts, absences, "
              "interpretations, each cited) against a graph: structural checks, never a proof of a sentence", gr)
     sp.add_argument("file"); sp.add_argument("claims", help="a JSON or YAML list of claims"); sp.add_argument("--spec")
+    sp.add_argument("--answer", help="the answer's text (Markdown): the numbers and record ids it states that no claim "
+                    "backs are listed")
     out_opts(sp)
     sp = add("pattern", cmd_graph_pattern, "list the reusable query patterns, or compile one to a plan", gr)
     sp.add_argument("name", nargs="?"); sp.add_argument("--params", help="the pattern's parameters as JSON"); out_opts(sp)
