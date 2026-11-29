@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Contribute a private graph made with Add a source (explorer, tools; no schema change).** A graph made in the
+  explorer whose access is public shows Contribute on its row; it signs the reader in with GitHub and opens a pull
+  request under their login with one file per source in `graphs/catal-commons/incoming/` (`commons.contribution_files`:
+  each source's records and the shared records of its namespace, every quote withheld), for the commons intake and a
+  person's review. Records that belong to no source (a data file added on its own, the project and lab) are left out
+  and said; a graph that is not public is never contributed.
 - **The explorer shows a graph's schema as the version defines it (site; no schema change).** The site build publishes
   each pinned schema version whole (`data/schemas/<version>.json`: every label and link type); a graph's Schema line
   says how much of it the graph uses ("24 of 57 labels · 20 of 102 link types in use"), and the schema view can show

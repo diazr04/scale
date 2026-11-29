@@ -53,13 +53,16 @@ def curate_call(tool, args_json):
 def curate_graph():
     return json.dumps(_cur.graph(), default=str)
 
-def contribution(text):                      # the graph as it is contributed: no quoted text of its source kept
+def contribution(text):                      # the graph as it is contributed: one graph per source, no quoted text kept
     from scale import commons, rights
-    doc = json.loads(text)
-    sid = commons.sources_of(doc)[0]["id"]
-    capped, rep = rights.cap(doc, {sid: {"class": "in_copyright", "licence": "not verified", "quote_chars": 0,
-                                         "source_chars": 0, "basis": "contributed from a reader's browser"}})
-    return json.dumps({"doc": capped, "withheld": rep["withheld"], "slug": sid.split("/source/", 1)[-1]}, default=str)
+    split = commons.contribution_files(json.loads(text))
+    files = []
+    for f in split["files"]:
+        sid = commons.sources_of(f["doc"])[0]["id"]
+        capped, rep = rights.cap(f["doc"], {sid: {"class": "in_copyright", "licence": "not verified", "quote_chars": 0,
+                                                  "source_chars": 0, "basis": "contributed from a reader's browser"}})
+        files.append({"doc": capped, "withheld": rep["withheld"], "slug": f["slug"]})
+    return json.dumps({"files": files, "left_out": split["left_out"]}, default=str)
 
 def scale_call(tool, args_json):             # every tool, stats included, through the toolkit (scale.api)
     return json.dumps(_kit.call(tool, json.loads(args_json)), default=str)

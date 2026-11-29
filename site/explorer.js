@@ -727,7 +727,9 @@ let contribBusy = false;
 // Contributed: a pull request to catal-commons exists (opened by the page or the service). The by-hand route says
 // nothing about it, since only GitHub knows whether the reader uploaded the file.
 const sentToCommons = () => !!(own?.contributed && own.prUrl && !/\/upload\//.test(own.prUrl));
-function contribButton() {                       // on a personal graph's title line, before its label
+function contribButton(lab = false) {            // on a personal graph's title line, before its label
+  if (lab) return `<button type="button" class="gx-graph-contrib" id="contrib-go"${contribBusy ? ' aria-disabled="true"' : ""}
+    title="Sign in with GitHub, and a pull request to catal-commons opens with this graph attached, one file per source, every quote withheld, under your login (your credit), for a person to review">${contribBusy ? "Contributing…" : "Contribute"}</button>`;
   if (!own || (own.entry.from !== "own-key" && !own.receipt && !own.contributed)) return "";
   if (sentToCommons()) return "";                // its label says catal-commons now, linking the pull request
   if (!SERVICE) return `<button type="button" class="gx-graph-contrib" id="contrib-go"${contribBusy ? ' aria-disabled="true"' : ""}
@@ -741,11 +743,19 @@ function wireContrib() {
   if (!b) return;
   b.onclick = (ev) => {
     ev.stopPropagation();
+    const L = labOf((G.base || G).entry);
+    if (L) { if (b.getAttribute("aria-disabled") !== "true" && !L.prUrl) contribute(); return; }
     if (own?.prUrl) { window.open(own.prUrl, "_blank", "noopener"); return; }
     if (b.getAttribute("aria-disabled") !== "true" && !own?.contributed) contribute();
   };
 }
-function contributed(html, url = "") {           // the outcome, the card's Visibility, kept through a reload or sign-in
+function contributed(html, url = "", lab = null) {   // the outcome, the card's Visibility, kept through a reload or sign-in
+  if (lab) {                                      // a private graph: its pull request kept with its working copy
+    contribBusy = false;
+    if (url) addUI.contributed(lab.id, url).catch(() => {});
+    renderGraphs();
+    return;
+  }
   if (own) {
     own.contributed = html; own.prUrl = url;
     store.set(OWN, JSON.stringify({ entry: own.entry, text: own.text, receipt: own.receipt, contributed: html, prUrl: url }));
@@ -765,7 +775,9 @@ async function contributeOnGitHub() {
   if (tab) tab.opener = null;                                                                             // blocker stops it
   contribBusy = true; renderGraphs();
   try {
-    const c = await rpc({ op: "contribution", text: JSON.stringify(B.doc) });
+    const { files } = await rpc({ op: "contribution", text: JSON.stringify(B.doc) });
+    const c = files[0];
+    if (files.length !== 1) throw new Error(`this graph holds ${files.length} sources: sign in with GitHub to contribute them`);
     const file = `${c.slug}.json`;
     download(file, new Blob([JSON.stringify(c.doc, null, 1)], { type: "application/json" }));
     contribBusy = false; renderGraphs();
@@ -819,7 +831,10 @@ async function contributeWithToken(win = null) {   // win: the sign-in window, w
   const step = (t) => status(`Contributing to catal-commons: ${t}…`);
   try {
     step("preparing the graph");
-    const c = await rpc({ op: "contribution", text: JSON.stringify(B.doc) });
+    const lab = labOf(B.entry);
+    const { files, left_out: left } = await rpc({ op: "contribution", text: JSON.stringify(B.doc) });
+    if (!files.length) throw new Error("this graph holds no source to contribute (a data file on its own belongs to no source yet)");
+    const c = files[0];
     const title = B.doc.graph?.title || c.slug;
     step("checking your GitHub token");
     const me = await gh("GET", "/user");
@@ -835,17 +850,24 @@ async function contributeWithToken(win = null) {   // win: the sign-in window, w
     const head = await gh("GET", `/repos/${fork.full_name}/git/ref/heads/main`);
     const branch = `scale-contribute-${c.slug}-${Date.now().toString(36)}`.slice(0, 90);
     await gh("POST", `/repos/${fork.full_name}/git/refs`, { ref: `refs/heads/${branch}`, sha: head.object.sha });
-    step("adding your graph");
-    await gh("PUT", `/repos/${fork.full_name}/contents/graphs/catal-commons/incoming/${encodeURIComponent(c.slug)}.json`,
-      { message: `catal-commons: contribute ${title}`, content: base64(JSON.stringify(c.doc, null, 1)), branch });
+    for (const [i, f] of files.entries()) {        // one file per source: the intake takes one source a file
+      step(files.length > 1 ? `adding source ${i + 1} of ${files.length}` : "adding your graph");
+      await gh("PUT", `/repos/${fork.full_name}/contents/graphs/catal-commons/incoming/${encodeURIComponent(f.slug)}.json`,
+        { message: `catal-commons: contribute ${f.slug}`, content: base64(JSON.stringify(f.doc, null, 1)), branch });
+    }
     // GitHub's "Open a pull request" page, the graph attached as its diff and the title and description filled in: the
     // reader reviews it and clicks Create pull request; the page watches for that pull request and marks the graph
-    const evidenced = [...c.doc.nodes, ...c.doc.links].filter((x) => (x.props?.evidence || []).length).length;
+    const all = files.flatMap((f) => [...f.doc.nodes, ...f.doc.links]);
+    const evidenced = all.filter((x) => (x.props?.evidence || []).length).length;
+    const withheld = files.reduce((n, f) => n + (f.withheld || 0), 0);
+    const leftOut = left?.count ? Object.entries(left.labels).map(([l, n]) => `${n} ${l}`).join(", ") : "";
     const prTitle = `catal-commons: contribute ${title}`;
     const prBody = [
-      `Contributes **${title}** to catal-commons: \`graphs/catal-commons/incoming/${c.slug}.json\`, ${c.doc.nodes.length} records and ${c.doc.links.length} links, ${evidenced} with evidence.`,
-      "", "Curated in the SCALE graph explorer by the curate-corpus skill, `scale source check` run in the browser against the source's text. "
-        + `Every quote is withheld (${c.withheld}, kept as sha256 and length): the repository keeps no text of a source in copyright.`,
+      `Contributes **${title}** to catal-commons: ${files.length === 1 ? "one source" : `${files.length} sources, one file each`}, ${all.length} records and links, ${evidenced} with evidence.`,
+      "", ...files.map((f) => `- \`graphs/catal-commons/incoming/${f.slug}.json\`: ${f.doc.nodes.length} records, ${f.doc.links.length} links`),
+      ...(leftOut ? ["", `Left out, belonging to no source: ${leftOut} (the project and lab records, and a data file added on its own).`] : []),
+      "", (lab ? "Made in the SCALE graph explorer with Add a source (the code of `scale add-source`). " : "Curated in the SCALE graph explorer by the curate-corpus skill, `scale source check` run in the browser against the source's text. ")
+        + `Every quote is withheld (${withheld}, kept as sha256 and length): the repository keeps no text of a source in copyright.`,
       "", "The commons intake folds it into catal-commons and opens the fold pull request crediting the contributor, for a person to review."].join("\n");
     const compare = `https://github.com/${REPO}/compare/main...${encodeURIComponent(me.login)}:${encodeURIComponent(branch)}?expand=1`
       + `&title=${encodeURIComponent(prTitle)}&body=${encodeURIComponent(prBody)}`;
@@ -853,7 +875,7 @@ async function contributeWithToken(win = null) {   // win: the sign-in window, w
     if (win && !win.closed) win.location = compare; else window.open(compare, "_blank");
     status("On GitHub: review your pull request, then Create pull request.");
     contribBusy = false; renderGraphs();
-    watchForPullRequest(`${me.login}:${branch}`, compare);
+    watchForPullRequest(`${me.login}:${branch}`, compare, lab);
   } catch (e) {
     if (win && !win.closed) win.close();
     ghToken = ""; contribBusy = false; renderGraphs();
@@ -862,15 +884,16 @@ async function contributeWithToken(win = null) {   // win: the sign-in window, w
 }
 // The pull request the reader creates on GitHub's page, looked for every few seconds for half an hour (GitHub's public
 // API, no token): once it exists, the graph's label reads catal-commons and links it.
-async function watchForPullRequest(head, compare) {
-  const entry = own?.entry;
-  for (let i = 0; i < 360 && own?.entry === entry && !sentToCommons(); i++) {
+async function watchForPullRequest(head, compare, lab = null) {
+  const entry = lab ? lab.entry : own?.entry;
+  const live = () => (lab ? labs.has(lab.id) && !lab.prUrl : own?.entry === entry && !sentToCommons());
+  for (let i = 0; i < 360 && live(); i++) {
     await new Promise((r) => setTimeout(r, 5000));
     try {
       const r = await fetch(`${GH_API}/repos/${REPO}/pulls?state=all&head=${encodeURIComponent(head)}`, { headers: { Accept: "application/vnd.github+json" } });
       const prs = r.ok ? await r.json() : [];
-      if (prs.length && own?.entry === entry) {
-        contributed(`Sent to catal-commons: <a href="${esc(prs[0].html_url)}" target="_blank" rel="noopener">pull request #${esc(prs[0].number)}</a>`, prs[0].html_url);
+      if (prs.length && live()) {
+        contributed(`Sent to catal-commons: <a href="${esc(prs[0].html_url)}" target="_blank" rel="noopener">pull request #${esc(prs[0].number)}</a>`, prs[0].html_url, lab);
         status(ready());
         return;
       }
@@ -887,9 +910,12 @@ async function contributeSignedIn() {
 async function contribute() {
   const B = G.base || G;
   if (contribBusy) return;
-  if (labOf(B.entry)) { status("Not contributed: a private graph made in this page is never contributed."); return; }
   const closed = graphLevels();                   // catal-commons is public: a graph with closed records never goes there
   if (closed.length) { status(`Not contributed: this graph holds records whose access is ${closed.join(", ")}; only a public graph goes to catal-commons, a public repository.`); return; }
+  if (labOf(B.entry)) {                           // a private graph: always signed in with GitHub, one file per source
+    if (!GH_LOGIN) { status("Not contributed: this page has no GitHub sign-in configured (site/config.js)."); return; }
+    return contributeSignedIn();
+  }
   if (!SERVICE) return GH_LOGIN ? contributeSignedIn() : contributeOnGitHub();
   if (!token) { store.set(CONTRIB_PENDING, B.entry.id); signIn("contribute"); return; }
   contribBusy = true; renderGraphs();
@@ -981,7 +1007,10 @@ function renderGraphs() {
     const mineRow = own && e === own.entry, sent = mineRow && sentToCommons(), L = labOf(e);
     // a private graph: its download, its Unsaved state beside its level (never instead of it); a personal graph: its
     // Contribute, or the catal-commons link once sent
-    const action = L ? `<button type="button" class="gx-icon-btn gx-lab-dl" data-download="${esc(L.id)}" title="Download (one zip: the graph, its mappings, its sources and a manifest)" aria-label="Download ${esc(e.title)}">${DOWNLOAD_ICON}</button>${levelBadge(e, !L.saved)}` : mineRow ? (sent ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(own.prUrl)}" target="_blank" rel="noopener"
+    const labContrib = L && active && level === "personal" && GH_LOGIN ? (L.prUrl
+      ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(L.prUrl)}" target="_blank" rel="noopener" title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>`
+      : contribButton(true)) : "";
+    const action = L ? `${labContrib}<button type="button" class="gx-icon-btn gx-lab-dl" data-download="${esc(L.id)}" title="Download (one zip: the graph, its mappings, its sources and a manifest)" aria-label="Download ${esc(e.title)}">${DOWNLOAD_ICON}</button>${levelBadge(e, !L.saved)}` : mineRow ? (sent ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(own.prUrl)}" target="_blank" rel="noopener"
         title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>` : (level === "personal" ? contribButton() : "") + levelBadge(e)) : "";
     return `<div role="listitem" class="gx-graph-row${action ? " has-action" : ""}" style="--dot:${c}"><button class="gx-graph-item${active ? " is-active" : ""}" type="button" data-id="${esc(e.id)}" title="${esc(shown)}"
         aria-expanded="${open}"><span class="gx-graph-caret">${CARET}</span><span class="gx-graph-dot"></span>
@@ -1022,7 +1051,7 @@ function details() {
     ["Type", `<a href="#" id="graph-show" title="Show the graph on the canvas">Knowledge graph</a>${G.base ? "" : ` <span class="gx-subtle">(shown)</span>`}${synthetic(e) ? ` <span class="gx-warn" title="made up to show the format, not evidence about the world">synthetic example</span>` : ""}`],
     ["Size", `${B.doc.nodes.length.toLocaleString()} nodes · ${B.doc.links.length.toLocaleString()} rels · ${B.props.toLocaleString()} props`],
     g.version ? ["Release", esc(g.version)] : null,
-    ["Visibility", `<span title="${esc(tip)}">${esc(label)}</span> · access ${esc(access)}${L ? ` <span class="gx-subtle">(never contributed)</span>` : ""}`],
+    ["Visibility", `<span title="${esc(tip)}">${esc(label)}</span> · access ${esc(access)}${L?.prUrl ? ` · <a href="${esc(L.prUrl)}" target="_blank" rel="noopener">contributed</a>` : L && level !== "personal" ? ` <span class="gx-subtle" title="Only a graph whose access is public goes to catal-commons, a public repository: make it with access public (Personal) to contribute it">(not public: no Contribute)</span>` : ""}`],
     L ? ["Saved", L.saved ? `Download started${L.savedAt ? ` ${esc(new Date(L.savedAt).toLocaleString())}` : ""} <span class="gx-subtle">(keep the zip)</span>` : `<span class="gx-warn">Not downloaded</span>${L.kept ? " · a working copy in this browser" : " · this tab only"}`] : null,
     g.created || g.date ? ["Created", esc(g.created || g.date)] : null,
     e.windowed ? null : ["Checksum", B.sha ? `<span class="gx-sha" title="sha256 ${esc(B.sha)}">${esc(B.sha.slice(0, 12))}…</span>` : "…"],

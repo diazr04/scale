@@ -6,7 +6,7 @@
 // graph file opens, or merges into a private graph. A private graph lives in this tab (the worker) and in a working
 // copy in this browser's storage (IndexedDB), which a browser may clear: its download (one zip: the graph, the mappings,
 // the sources and a manifest that rebuilds it on the command line) is the durable copy, and the page says so until it
-// is downloaded. Nothing is uploaded; a private graph is never contributed.
+// is downloaded. Nothing is uploaded until its reader presses Contribute (a public one only, signed in with GitHub).
 
 // ------------------------------------------------------------------------------------------ pure helpers
 const CRC_TABLE = (() => {
@@ -141,7 +141,7 @@ browser can clear.
   sources/          the files added (a publication's curated graph, never its PDF)
   work/mappings/    the mapping each table was read with
 
-Access: ${man.graph?.access || "institution"}. The page never contributes it.
+Access: ${man.graph?.access || "institution"}. The page contributes it to catal-commons only when you press Contribute (access public, signed in with GitHub).
 
 To rebuild graph.json with the command line (${man.tool}), in an empty folder outside the SCALE repository with
 sources/ copied into it:
@@ -214,7 +214,7 @@ export function addSource(env) {
     l.manifest = JSON.parse(b64ToText(files["manifest.json"]));
     l.entry.title = l.doc.graph?.title || l.entry.title;
     l.saved = saved;
-    l.kept = await keep({ id: l.id, title: l.entry.title, saved: l.saved, savedSha: l.savedSha || "", savedAt: l.savedAt || "", updated: new Date().toISOString(), files });
+    l.kept = await keep({ id: l.id, title: l.entry.title, saved: l.saved, savedSha: l.savedSha || "", savedAt: l.savedAt || "", prUrl: l.prUrl || "", updated: new Date().toISOString(), files });
     env.changed();
     return files;
   }
@@ -248,7 +248,7 @@ export function addSource(env) {
         const text = b64ToText(r.files["graph.json"]);
         const doc = JSON.parse(text);
         labs.set(r.id, { id: r.id, entry: { id: r.id, title: r.title || doc.graph?.title || r.id, from: "lab" }, text, doc,
-          manifest: JSON.parse(b64ToText(r.files["manifest.json"])), saved: !!r.saved, savedSha: r.savedSha || "", savedAt: r.savedAt || "", kept: true });
+          manifest: JSON.parse(b64ToText(r.files["manifest.json"])), saved: !!r.saved, savedSha: r.savedSha || "", savedAt: r.savedAt || "", prUrl: r.prUrl || "", kept: true });
       } catch { /* a copy that does not read is left in storage, untouched */ }
     }
     if (recs.length) env.changed();
@@ -897,5 +897,12 @@ export function addSource(env) {
   }
   // more files for the dialog (the Curate dialog hands its files here)
   function take(files) { open(); if (B.done) { B.done = false; reset(); } addFiles(files); }
-  return { open, take, restore: async () => { const n = await restore(); interrupted(); return n; }, download, remove, paperStep, dismissInterrupted, labs };
+  // its pull request to catal-commons, kept with the working copy (the row's label then links it)
+  async function contributed(id, url) {
+    const l = labs.get(id);
+    if (!l) return;
+    l.prUrl = url;
+    await refresh(l, { saved: l.saved });
+  }
+  return { open, take, restore: async () => { const n = await restore(); interrupted(); return n; }, download, remove, paperStep, dismissInterrupted, contributed, labs };
 }
