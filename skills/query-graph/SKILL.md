@@ -56,10 +56,8 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
 ## Procedure
 
 Start from the one-page reference, `docs/plan-cheatsheet.md` (a plan, the reasoning constructs, the answering
-order); read docs/querying.md only for a detail it points to. `scale graph query` prints a summary of the result
-(`view: summary`); read pages with evidence (`--format model --offset N`) only for what the answer will cite, and
-the whole result (`--format json`) only when a script reads it. The final answer is the one `scale graph
-render-answer` writes from the claims (step 4).
+order); read docs/querying.md only for a detail it points to. `scale graph query` prints a summary (`view:
+summary`); read pages with evidence (`--format model`) only for what the answer cites.
 
 1. **Name the distinctions** the question needs (a composition, a feed, a driving force, a control,
    a date, an evidence path, each link type the question names). "Which observations support this
@@ -134,13 +132,11 @@ render-answer` writes from the claims (step 4).
    on before writing the answer or its first claim; claims check what was found, they never replace finding more.
    Before presenting an answer, write its factual claims as typed claims (a value, a relation, a count with the plan
    that recomputes it, an absence with the retrieval it rests on, an authors' interpretation with its status, each
-   cited, `cite: auto` taking its record's evidence) and write the answer from them with one command: `scale graph
-   render-answer <graph> claims.json --lead "..." --limits "..." --out answer.md`. It writes each fact once (a
-   values table, relations, counts, the authors' readings, what is missing, your own computations) and checks the
-   claims and your lead and limits: fix or drop every claim that fails, say which are unverifiable (a quote withheld
-   for copyright), and give every number and record it lists a claim, or label it as your own computation (`own:
-   {text, note}`), or drop it; run it again until it passes, and give `answer.md` as the answer. (`scale graph
-   check-answer <graph> claims.json --answer answer.md` checks an answer written another way.)
+   cited, or `cite: auto`) and write the answer from them: `scale graph render-answer <graph> claims.json --lead
+   "..." --limits "..." --out answer.md` writes each fact once and checks the claims and your words: fix or drop
+   every claim that fails, say which are unverifiable (a quote withheld for copyright), and claim, label as your own
+   computation (`own: {text, note}`) or drop every number and record it lists; rerun until it passes; `answer.md` is
+   the answer.
    Before writing that the graph or its records do not hold something (a date, a basis, an outcome, a comparison),
    profile those records (`scale graph profile <graph> --label L | --edge E | --plan plan.yaml --var x`): most such
    sentences are about a field never read. Each that remains needs an absence claim whose `says` quotes it, or the
