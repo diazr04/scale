@@ -1,5 +1,7 @@
 # Queries that return context, not just answers
 
+The one-page reference is [plan-cheatsheet.md](plan-cheatsheet.md); this page gives every detail.
+
 Procedure: [`skills/query-graph/SKILL.md`](../skills/query-graph/SKILL.md). Competency
 questions: [`domain/competency/`](../domain/competency). The plan format is
 documented in `tools/pgraph_query.py`.

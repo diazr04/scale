@@ -226,6 +226,13 @@ def cmd_graph_check_answer(args):
     return 0 if not res["summary"]["fail"] else 1
 
 
+def cmd_graph_render_answer(args):
+    from . import answering
+    doc = load_doc(args.file)
+    res = answering.render_answer(doc, load_doc(args.claims), args.lead, args.limits)
+    print(res["markdown"], end="")
+
+
 def cmd_graph_pattern(args):
     import json as _json
     from . import answering
@@ -765,6 +772,10 @@ def cmd_graph_query(args):
     if plan.get("text"):
         ix = index_for(_index_stem(args.file, args.index), doc)    # only an index of this document, else built from it
     res = pgraph_query.run(doc, spec, plan, ix)
+    if getattr(args, "format", None) == "summary":     # a short read first: what the result holds, no evidence
+        from .modelview import pack_summary
+        print(json.dumps(pack_summary(res), indent=2, ensure_ascii=False, default=str))
+        return 0
     _emit(res, args, pgraph_query.render_markdown(res))
     return 0 if res["status"] in ("answered", "no_matching_record", "missing_context", "schema_gap") else 1
 
@@ -1622,6 +1633,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--answer", help="the answer's text (Markdown): the numbers and record ids it states that no claim "
                     "backs are listed")
     out_opts(sp)
+    sp = add("render-answer", cmd_graph_render_answer, "write an answer from its typed claims (each fact once: a values "
+             "table with citations, relations, counts, the authors' readings, what is missing, own computations)", gr)
+    sp.add_argument("file"); sp.add_argument("claims"); sp.add_argument("--lead", required=True)
+    sp.add_argument("--limits")
     sp = add("pattern", cmd_graph_pattern, "list the reusable query patterns, or compile one to a plan", gr)
     sp.add_argument("name", nargs="?"); sp.add_argument("--params", help="the pattern's parameters as JSON"); out_opts(sp)
     sp = add("profile", cmd_graph_profile, "what a set of records holds: every property in use, how many fill it, its "
@@ -1733,7 +1748,7 @@ def build_parser() -> argparse.ArgumentParser:
              "--graph, over several graphs without merging them", gr)
     sp.add_argument("file", help="the graph (or, with --graph, the plan)"); sp.add_argument("plan", nargs="?")
     sp.add_argument("--index"); sp.add_argument("--spec")
-    federation_opts(sp); out_opts(sp, ("json", "markdown"))
+    federation_opts(sp); out_opts(sp, ("json", "markdown", "summary"))
     sp = add("plot-data", cmd_graph_plot_data, "the data of a chart (docs/analyze.md): typed points as reported, by "
              "panel (never two units or contexts on one axis), with their records, evidence and what was left out; "
              "--suggest proposes charts", gr)

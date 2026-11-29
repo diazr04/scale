@@ -326,3 +326,29 @@ def test_a_sentence_saying_the_graph_lacks_something_needs_a_claim_or_softer_wor
                             "where": [{"prop": "name", "op": "eq", "value": "nope"}]}}}]}}
     cov = answering.coverage(text, [absence], doc)
     assert cov["negative_statements"] == 3 and len(cov["negative_statements_not_claimed"]) == 2 and not cov["complete"]
+
+
+# ------------------------------------------------------------------------------------------ token-light reading and writing
+def test_a_summary_view_reads_a_result_in_a_few_hundred_tokens(doc, spec):  # noqa: F811
+    from scale import modelview
+    res = pgraph_query.run(doc, spec, {"match": {"label": "CatalyticTest", "as": "t"}, "return": ["t.temperature"],
+                                       "evidence": True})
+    s = modelview.pack_summary(res, rows=2)
+    assert s["view"]["name"] == "summary" and s["returned"] == {"kind": "rows", "matched": 3, "returned": 3}
+    assert s["distinct"] == {"t": 3} and len(s["rows"]) == 2 and "evidence" not in str(s["rows"])
+    assert s["more"]["view"] == "model"
+    g = modelview.pack_summary(pgraph_query.run(doc, spec, {**HAS_CU["plan"], "group_by": ["c"]}))
+    assert g["result_kind"] == "groups" and g["more"] is None
+
+
+def test_an_answer_rendered_from_its_claims_writes_each_fact_once_and_is_covered(doc, spec):  # noqa: F811
+    claims = [{"kind": "value", "record": "ex:r/test/t1", "path": "temperature", "value": {"value": 250, "unit": "°C"},
+               "cite": [{"source": S1, "locator": "p. 1"}]},
+              {"kind": "absence", "wording": "not_found", "says": "No test above 900 °C was found.",
+               "retrieve": {"routes": [HAS_CU]}},
+              {"kind": "own", "text": "523 K", "note": "250 °C converted"}]
+    r = answering.render_answer(doc, claims, "One test ran at 250 °C.", "Three tests in this graph.")
+    md = r["markdown"]
+    assert "| t1 | temperature | 250 °C | [~" in md and md.rstrip().endswith(f"(~ stands for {r['id_prefix']})")
+    assert "Not found by these routes: No test above 900 °C was found." in md and "523 K (250 °C converted)" in md
+    assert answering.coverage(md, claims + [{"kind": "own", "text": "900", "note": "a threshold"}], doc)["complete"]

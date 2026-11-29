@@ -517,3 +517,68 @@ def expand(view: dict) -> dict:
     if meta.get("of") == "search":
         return _expand_search(v)
     raise ScaleError(f"a model view of {meta.get('of')!r}: expected query or search")
+
+
+SUMMARY_ROWS = 5
+SUMMARY_LEGEND = (
+    "A short read of a query result, to decide what to read next: its status and size (returned: matched and "
+    "returned), the distinct records each variable bound, the rows each stage kept, what was left out by reason, the "
+    "first limitations, and the first rows (bound records and returned values, no evidence) or groups. Ids starting "
+    "with ~ are id_prefix followed by the rest. It is not the answer: fetch the rows you cite with view model (more).")
+
+
+def _brief(v, n: int = 120):
+    """A returned value as the summary shows it: a value object as reported (or its number and unit), text cut."""
+    if isinstance(v, dict) and ("value" in v or "lower" in v or "status" in v):
+        if v.get("status") not in (None, "present"):
+            v = f"({v['status']})"
+        elif isinstance(v.get("as_reported"), str):
+            v = v["as_reported"]
+        else:
+            num = v.get("value") if v.get("value") is not None else f"{v.get('lower')}-{v.get('upper')}"
+            v = f"{num} {v.get('unit') or ''}".strip()
+    if isinstance(v, (dict, list)):
+        v = json.dumps(v, ensure_ascii=False, default=str)
+    s = "" if v is None else str(v)
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def pack_summary(full: dict, rows: int = SUMMARY_ROWS) -> dict:
+    """The summary view of a query result (``scale_query``'s ``view: summary``): what the result holds, in a few
+    hundred tokens, never its evidence; the first ``rows`` rows or groups as examples."""
+    if "error" in full:
+        return full
+    cov = full.get("coverage") or {}
+    distinct: dict = {}
+    for r in full.get("rows") or []:
+        for var, b in (r.get("bound") or {}).items():
+            if b is not None:
+                distinct.setdefault(var, set()).add(json.dumps(b, sort_keys=True, default=str))
+    stages = []
+    for st in cov.get("steps") or []:
+        name = st.get("as") or st.get("label") or st.get("edge") or ""
+        stages.append({"stage": f"{st['kind']} {name}".strip(), "in": st.get("rows_in"), "out": st.get("rows_out"),
+                       **({"undecided": st.get("absence_undecided") or st.get("rows_not_evaluated")}
+                          if st.get("absence_undecided") or st.get("rows_not_evaluated") else {})})
+    ex = (cov.get("excluded") or {}).get("by_reason") or {}
+    out = {"status": full.get("status"), "result_kind": full.get("result_kind"), "returned": full.get("returned"),
+           "access": (full.get("access") or {}).get("level"),
+           "distinct": {k: len(v) for k, v in distinct.items()},
+           "stages": stages,
+           **({"left_out": {"total": (cov.get("excluded") or {}).get("total"),
+                            "by_reason": dict(sorted(ex.items(), key=lambda kv: -kv[1])[:6])}} if ex else {}),
+           "limitations": [(x if len(x) <= 220 else x[:219] + "…") for x in (full.get("limitations") or [])[:4]],
+           **({"limitations_more": len(full["limitations"]) - 4} if len(full.get("limitations") or []) > 4 else {})}
+    if full.get("result_kind") == "groups":
+        out["groups"] = [{k: (_brief(v) if k not in ("key", "names") else v) for k, v in g.items()}
+                         for g in (full.get("groups") or [])[:rows]]
+    else:
+        out["rows"] = [{"bound": r.get("bound"), "values": {k: _brief(v) for k, v in (r.get("values") or {}).items()},
+                        **({"paths": r["paths"]} if r.get("paths") else {})}
+                       for r in (full.get("rows") or [])[:rows]]
+    n = (full.get("returned") or {}).get("returned", len(full.get("rows") or []))
+    out["more"] = ({"view": "model", "offset": 0, "note": f"the {n} {full.get('result_kind') or 'rows'} with their evidence, "
+                    "in pages"} if n > rows else None)
+    prefix = choose_prefix(full, full.get("graph_id"))
+    return {"view": {"name": "summary", "of": "query", "version": VERSION, "legend": SUMMARY_LEGEND},
+            "id_prefix": prefix, **_shorten(out, prefix)}

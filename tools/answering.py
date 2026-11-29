@@ -742,3 +742,79 @@ def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict]
     return {"claims": out, "summary": summary, **({"coverage": cov} if cov else {}),
             "note": "structural checks: the records, values, links, counts, completeness and citations a claim names; "
                     "whether its sentence says what the evidence says is a reader's judgment"}
+
+
+# ------------------------------------------------------------------------------------------ an answer rendered from its claims
+def _short_id(x: Any, prefix: str | None) -> str:
+    s = str(x)
+    return "~" + s[len(prefix):] if prefix and s.startswith(prefix) else s
+
+
+def _cites(c: dict, prefix: str | None, rid: str | None = None) -> str:
+    out = []
+    for ct in c.get("cite") or []:
+        if isinstance(ct, dict):
+            out.append(f"[{_short_id(rid or ct.get('source'), prefix)}, {ct.get('locator')}]")
+    return " ".join(dict.fromkeys(out))
+
+
+def render_answer(doc: dict, claims: list[dict], lead: str, limits: str | None = None, short_ids: bool = True) -> dict:
+    """An answer written from its typed claims, so each fact is written once: the lead (the writer's own sentences),
+    then the values as one table (record, what, the value as reported, its citation), the relations and counts, the
+    authors' readings, what is missing (each absence in the wording its claim states) and the writer's own
+    computations, then a Limits line. A claim's ``says`` is its sentence where it gives one. Ids are shortened against
+    the graph's common prefix (~), said once. Returns {markdown, id_prefix}; check it with check_answer and the
+    claims."""
+    if not isinstance(claims, list) or not isinstance(lead, str) or not lead.strip():
+        raise ScaleError("render an answer from a lead (its first one to three sentences) and a list of claims")
+    nodes = {n["id"]: n for n in doc.get("nodes") or []}
+    prefix = None
+    if short_ids:
+        from .modelview import choose_prefix
+        prefix = choose_prefix({"ids": sorted(nodes)}, (doc.get("graph") or {}).get("graph_id"))
+    name = lambda i: ((nodes.get(str(i).split("#")[0]) or {}).get("props") or {}).get("name") or ""   # noqa: E731
+    lines = [lead.strip(), ""]
+    values = [c for c in claims if isinstance(c, dict) and c.get("kind") == "value"]
+    if values:
+        lines += ["| Record | What | Value as reported | Evidence |", "|---|---|---|---|"]
+        for c in values:
+            v = c.get("value") or {}
+            shown = v.get("as_reported") or (f"{v.get('value', '')} {v.get('unit', '')}".strip() if "value" in v else
+                                             f"{v.get('lower')}–{v.get('upper')} {v.get('unit', '')}".strip())
+            rid, _, ptr = str(c.get("record")).partition("#")
+            what = c.get("path") or ptr or ""
+            if v.get("kind") or v.get("target"):
+                what += f" ({', '.join(str(x) for x in (v.get('kind'), _short_id(v.get('target'), prefix)) if x)})"
+            lines.append(f"| {name(rid) or _short_id(rid, prefix)} | {what} | {shown} | {_cites(c, prefix, c.get('record'))} |")
+        lines.append("")
+    for kind, title in (("relation", None), ("count", None)):
+        for c in [c for c in claims if isinstance(c, dict) and c.get("kind") == kind]:
+            if kind == "relation":
+                text = c.get("says") or f"{name(c.get('from')) or _short_id(c.get('from'), prefix)} {c.get('edge')} " \
+                                         f"{name(c.get('to')) or _short_id(c.get('to'), prefix)}"
+                lines.append(f"- {text} {_cites(c, prefix, c.get('from'))}".rstrip())
+            else:
+                lines.append(f"- {c.get('says') or 'Count'}: {c.get('value')}" if not c.get("says") else f"- {c['says']}")
+    interp = [c for c in claims if isinstance(c, dict) and c.get("kind") == "interpretation"]
+    if interp:
+        lines += ["", "**The authors' reading**", ""]
+        for c in interp:
+            stmt = c.get("says") or ((nodes.get(c.get("record")) or {}).get("props") or {}).get("statement") or name(c.get("record"))
+            lines.append(f"- {stmt} ({c.get('status')}; {_short_id(c.get('attributed_to'), prefix)}) "
+                         f"{_cites(c, prefix, c.get('record'))}".rstrip())
+    absent = [c for c in claims if isinstance(c, dict) and c.get("kind") == "absence"]
+    if absent:
+        lines += ["", "**What is missing**", ""]
+        for c in absent:
+            text = c.get("says") or "No record matched."
+            if c.get("wording") != "none" and "not found by" not in text.lower():
+                text = f"Not found by these routes: {text}"
+            lines.append(f"- {text}")
+    own = [c for c in claims if isinstance(c, dict) and c.get("kind") == "own"]
+    if own:
+        lines += ["", "**My own computations**", ""] + [f"- {c.get('text')} ({c.get('note')})" for c in own]
+    if limits:
+        lines += ["", f"**Limits.** {limits.strip()}"]
+    if prefix:
+        lines += ["", f"(~ stands for {prefix})"]
+    return {"markdown": "\n".join(lines) + "\n", "id_prefix": prefix}

@@ -231,6 +231,17 @@ TOOLS: list[dict] = [
                        "claim backs are listed (coverage)."}, "domain": {"type": "string"}}},
     },
     {
+        "name": "scale_render_answer",
+        "description": "Write the answer from its typed claims, so each fact is written once: lead (your one to three "
+                       "sentences) then the values as one table with citations, relations and counts, the authors' "
+                       "readings, what is missing (in each absence's wording) and your own computations, and a Limits "
+                       "line; a claim's says is its sentence. Ids shortened against the graph's prefix. Returns "
+                       "markdown; check it with scale_check_answer (claims and answer).",
+        "input_schema": {"type": "object", "required": ["claims", "lead"], "properties": {**_DOC,
+            "claims": {"type": "array", "items": {"type": "object"}}, "lead": {"type": "string"},
+            "limits": {"type": "string"}}},
+    },
+    {
         "name": "scale_pattern",
         "description": "The library of reusable query patterns (no name), or one compiled to an ordinary query plan with "
                        "params: tests_with_components (all_of, any_of, none_of species), distinct_count, reachable, "
@@ -264,7 +275,7 @@ TOOLS: list[dict] = [
                        "alternatives (an absence it cannot decide is left "
                        "out as absence_undecided); group_by with aggregate (count, count_distinct, collect, min, max) and "
                        "having returns groups instead of rows (limit_ties: true keeps the groups tied at the limit); {var, op: before, "
-                       "other} lists each unordered pair once. Absences are answers; never fill them with typical values. With graphs (several "
+                       "other} lists each unordered pair once. view summary gives a short read first (status, sizes, stages, what was left out, the first rows, no evidence) to decide what to read in full. Absences are answers; never fill them with typical values. With graphs (several "
                      "documents, each with an alias), the plan runs on each graph on its own under the schema it pins, "
                      "nothing merged: every row says its graph and digest, a record is (alias, id), rows of different "
                      "graphs join only through an evidenced identity_map (the plan's join steps), one id with two "
@@ -283,7 +294,10 @@ TOOLS: list[dict] = [
             "identity_map": {"description": "With graphs: the evidenced identity map of shared reference records (an "
                                             "object, or a file path).", "type": ["object", "string"]},
             "format": {"type": "string", "enum": ["json", "markdown"], "description": "markdown adds a readable rendering."},
-            **_VIEW,
+            "view": {"type": "string", "enum": ["full", "model", "summary"], "default": "full",
+                     "description": "summary: a short read first (status, sizes, distinct records, stages, left out by "
+                                    "reason, first limitations, the first rows or groups, no evidence); model: the "
+                                    "whole result, its repetition written once, in pages; full: everything."},
             "offset": {"type": "integer", "minimum": 0, "default": 0,
                        "description": "With view model: the first row of the page (page.next gives the next one's)."},
             "page_size": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100,
@@ -937,7 +951,8 @@ class ScaleToolkit:
                      format: str = "json", view: str = "full", offset: int = 0, page_size: int | None = None,
                      page_chars: int | None = None, graphs: list | None = None, identity_map: Any = None) -> dict:
         from . import pgraph_query
-        _check_view(view)
+        if view != "summary":
+            _check_view(view)
         if isinstance(plan, str):                     # a plan sent as JSON text
             try:
                 plan = json.loads(plan)
@@ -949,8 +964,8 @@ class ScaleToolkit:
             from . import federation
             if document is not None or path:
                 raise ScaleError("give graphs, or a document or path, not both")
-            if view == "model":
-                raise ScaleError("view model is not available for a query across graphs yet: omit view (the full "
+            if view in ("model", "summary"):
+                raise ScaleError(f"view {view} is not available for a query across graphs yet: omit view (the full "
                                  "result is returned)")
             res = federation.run(self._members(graphs, domain), plan, self._identity_map(identity_map))
             if format == "markdown":
@@ -959,6 +974,9 @@ class ScaleToolkit:
         if identity_map is not None:
             raise ScaleError("identity_map identifies records across graphs: give graphs")
         res, doc = self._run_query(plan, document, path, domain)
+        if view == "summary":                         # a short read first: what the result holds, no evidence
+            from .modelview import pack_summary
+            return pack_summary(res)
         if view == "model":
             from .modelview import expand, pack_query
             out = pack_query(res, offset, page_size, doc, page_chars)
@@ -1007,6 +1025,14 @@ class ScaleToolkit:
             if path else None
         return answering.check_answer(doc, self._doc_spec(doc, domain), claims, search,
                                       evidence_index=self._index(path, doc) if path else None, answer=answer)
+
+    def _scale_render_answer(self, claims: list, lead: str, document: dict | None = None, path: str | None = None,
+                             limits: str | None = None) -> dict:
+        from . import answering
+        if document is not None and path:
+            raise ScaleError("give a document or a path, not both")
+        doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
+        return answering.render_answer(doc, claims, lead, limits)
 
     def _scale_pattern(self, name: str | None = None, params: dict | None = None) -> dict:
         from . import answering

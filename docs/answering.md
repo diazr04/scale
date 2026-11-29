@@ -63,7 +63,10 @@ behind this, answers whose writers turned to claims early were less complete).
    never "none". An exact lookup (`intent.completeness: exact_lookup`) needs one complete plan; an absence, an earliest
    record, a consensus or a causal reading needs a checking route, and a structured plan among the routes. Records come
    in pages (`offset`, `page_size`, `page.next`); a result entry is a record of its own (`record#path`).
-7. **Write** each claim from the rows and groups the routes returned, cited to their evidence (below); the authors'
+7. **Write** the answer from its claims (`scale graph render-answer`, `scale_render_answer`: the lead in the writer's
+   words, then the values as one table with citations, relations, counts, the authors' readings, what is missing and
+   own computations, each fact written once). Look at results with `view: summary` first (sizes, stages, the first
+   rows, no evidence) and read in full only what the answer cites. Each claim comes from the rows and groups the routes returned, cited to their evidence (below); the authors'
    readings apart. Then **check** the claims (`scale graph check-answer`, `scale_check_answer`, the explorer's
    check_answer): typed as a value (a record's or a result entry's value as reported), a relation, a count (recomputed
    from its plan or retrieval), an absence (its wording against the retrieval's completeness) or an interpretation (a

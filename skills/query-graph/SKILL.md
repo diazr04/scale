@@ -15,6 +15,7 @@ allowed-tools:
   - Bash(scale graph retrieve:*)   # several routes reconciled by code, with completeness
   - Bash(scale graph pattern:*)   # reusable plan patterns
   - Bash(scale graph check-answer:*)   # an answer's typed claims checked against the graph
+  - Bash(scale graph render-answer:*)   # the answer written from its claims, each fact once
   - Bash(scale graph query:*)   # patterns, filters, evidence search, dated paths
   - Bash(scale graph search:*)   # evidence by words and meaning (vectors + BM25)
   - Bash(scale graph recipe:*)   # a preparation read whole: its stages and steps in order
@@ -53,6 +54,10 @@ human-review:
 A generated explanation is a presentation of the retrieved evidence, not a replacement for it.
 
 ## Procedure
+
+Start from the one-page reference, `docs/plan-cheatsheet.md` (a plan, the reasoning constructs, the answering
+order); read docs/querying.md only for a detail it points to. Look at a result with `--format summary` (`view:
+summary`) before reading it in full, and read in full only what the answer will cite.
 
 1. **Name the distinctions** the question needs (a composition, a feed, a driving force, a control,
    a date, an evidence path, each link type the question names). "Which observations support this

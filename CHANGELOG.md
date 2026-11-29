@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fewer tokens per answer (tools, explorer, service, skill; no schema change).** A query's `view: summary` (`--format
+  summary`) gives a short read of a result (sizes, distinct records, stages, what was left out, the first rows, no
+  evidence) before reading it in full; `scale graph render-answer` (`scale_render_answer`) writes the answer from its
+  typed claims, each fact once, ids shortened; `docs/plan-cheatsheet.md` is a one-page reference the skill starts from.
 - **Dates on the methanol graph's sources; finding before claiming (data, skill, explorer; no schema change).** Every
   source of `graphs/methanol-synthesis-pre1966` states its date in `published_on` at the precision its record gave (36
   patents' printed grant dates, the other sources' years) with `date_basis` (granted or published), read from its own
