@@ -443,3 +443,20 @@ def test_review_fixes_for_cite_auto_and_the_rendered_check(doc, spec):  # noqa: 
            "cite": "auto"}
     cov = answering.check_answer(doc, spec, [val], answer=f"One test ran at 250 °C [{S1}, p. 1].")["coverage"]
     assert cov["records_not_claimed"] == []
+
+
+def test_a_rendered_value_keeps_its_sentence_and_shows_a_bound_or_status(doc, spec):  # noqa: F811
+    base = {"kind": "value", "record": "ex:r/test/t1", "path": "temperature", "cite": [{"source": S1, "locator": "p. 1"}]}
+    claims = [{**base, "value": {"value": 250, "unit": "°C"}, "says": "The copper test ran hottest."},
+              {**base, "value": {"lower": 200, "unit": "°C"}},
+              {**base, "value": {"status": "not_reported"}}]
+    md = answering.render_answer(doc, claims, "Lead.")["markdown"]
+    assert "- The copper test ran hottest. [~" in md and "| ≥ 200 °C |" in md and "| not reported |" in md
+    assert "None" not in md
+
+
+def test_a_sources_own_year_is_cited_to_its_bibliographic_record(doc, spec):  # noqa: F811
+    c = {"kind": "value", "record": S1, "path": "year", "value": {"value": 1927}, "cite": "auto"}
+    res = answering.check_answer(doc, spec, [c, {**c, "value": {"value": 1928}}])
+    assert verdicts(res) == ["pass", "fail"]
+    assert res["claims"][0]["cite"] == [{"source": S1, "locator": answering.SOURCE_RECORD}]

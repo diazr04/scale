@@ -427,6 +427,7 @@ def _entry(rec: dict, ptr: str) -> tuple[str, Any, Any] | None:
     return None
 
 
+SOURCE_RECORD = "bibliographic record"   # the locator of a Source's own fields (its date, kind, title) when it has no evidence
 AUTO_CITES = 3          # cite: auto names at most this many of the evidence items (source and locator), first first
 
 
@@ -659,6 +660,8 @@ def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict]
                 reasons.append(f"the graph has no record {rid}")
             else:
                 v, items, why = _value_at(rec, c.get("path"), ptr)
+                if rec["label"] == "Source" and not items:   # a source's own bibliographic field: the record is its evidence
+                    items = [{"source": rid, "locator": SOURCE_RECORD}]
                 stated = c.get("value")
                 if why:
                     reasons.append(why)
@@ -822,14 +825,25 @@ def render_answer(doc: dict, claims: list[dict], lead: str, limits: str | None =
         lines += ["| Record | What | Value as reported | Evidence |", "|---|---|---|---|"]
         for c in values:
             v = c.get("value") or {}
-            shown = v.get("as_reported") or (f"{v.get('value', '')} {v.get('unit', '')}".strip() if "value" in v else
-                                             f"{v.get('lower')}–{v.get('upper')} {v.get('unit', '')}".strip())
+            if v.get("as_reported"):
+                shown = v["as_reported"]
+            elif "value" in v:
+                shown = f"{v['value']} {v.get('unit', '')}".strip()
+            elif "lower" in v or "upper" in v:     # a range, or a one-sided bound
+                lo, hi = v.get("lower"), v.get("upper")
+                shown = (f"{lo}–{hi}" if lo is not None and hi is not None else
+                         f"≥ {lo}" if lo is not None else f"≤ {hi}") + (f" {v['unit']}" if v.get("unit") else "")
+            else:                                  # a status only (not reported, not applicable...)
+                shown = str(v.get("status") or "").replace("_", " ")
             rid, _, ptr = str(c.get("record")).partition("#")
             what = c.get("path") or ptr or ""
             if v.get("kind") or v.get("target"):
                 what += f" ({', '.join(str(x) for x in (v.get('kind'), _short_id(v.get('target'), prefix)) if x)})"
             lines.append(f"| {name(rid) or _short_id(rid, prefix)} | {what} | {shown} | {_cites(c, prefix, c.get('record'))} |")
         lines.append("")
+        said = [c for c in values if isinstance(c.get("says"), str) and c["says"].strip()]
+        if said:                                   # a value's own sentence (what it is, which record it belongs to)
+            lines += [f"- {c['says'].strip()} {_cites(c, prefix, c.get('record'))}".rstrip() for c in said] + [""]
     for kind, title in (("relation", None), ("count", None)):
         for c in [c for c in claims if isinstance(c, dict) and c.get("kind") == kind]:
             if kind == "relation":
