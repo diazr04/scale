@@ -241,10 +241,14 @@ def cmd_graph_render_answer(args):
     else:
         print(res["markdown"], end="")
     chk = res["check"]
-    if chk["passes"]:
+    if chk["passes"] and not chk["unverifiable"]:
         print(f"check: passes ({chk['summary']['pass']} claims pass, {chk['summary']['own']} own)", file=sys.stderr)
         return 0
-    print("check: fix these, then render again\n" + json.dumps({k: v for k, v in chk.items() if k != "passes" and v},
+    if chk["passes"]:               # nothing failed, but some claims cannot be checked: said, with why
+        print(f"check: passes, but {chk['unverifiable']} claims are unverifiable (say so in the answer's Limits)\n"
+              + json.dumps(chk["failures"], indent=1, ensure_ascii=False), file=sys.stderr)
+        return 0
+    print("check: fix these, then render again\n" + json.dumps({k: v for k, v in chk.items() if k not in ("passes", "unverifiable") and v},
                                                                indent=1, ensure_ascii=False), file=sys.stderr)
     return 1
 

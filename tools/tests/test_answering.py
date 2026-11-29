@@ -417,3 +417,29 @@ def test_the_render_command_writes_the_answer_and_exits_1_until_it_checks(tmp_pa
     assert "check: passes" in capsys.readouterr().err and (tmp_path / "a.md").read_text().startswith("The test")
     assert main(base + ["--lead", "The test ran 17 times at 480 K."]) == 1
     assert "480" in capsys.readouterr().err
+
+
+def test_review_fixes_for_cite_auto_and_the_rendered_check(doc, spec):  # noqa: F811
+    import copy
+    # a claim's says is rendered, so its numbers are checked like the lead's
+    count = {"kind": "count", "value": 2, "var": "c", "plan": HAS_CU["plan"], "says": "There are 999 catalysts."}
+    r = answering.render_answer(doc, [count], "Copper catalysts.", spec=spec)
+    assert not r["check"]["passes"] and "999" in r["check"]["own_words"]["numbers_not_claimed"]
+    # an interpretation's auto citation names the source it is attributed to, whatever comes first
+    d = copy.deepcopy(doc)
+    cl = next(n for n in d["nodes"] if n["id"] == "ex:r/claim/own")
+    S2 = "ex:r/source/b-1931"
+    cl["props"]["evidence"] = [{"source": S2, "locator": f"p. {i}"} for i in (2, 3, 4)] + cl["props"]["evidence"]
+    interp = {"kind": "interpretation", "record": "ex:r/claim/own", "status": "proposed", "attributed_to": S1, "cite": "auto"}
+    res = answering.check_answer(d, spec, [interp])
+    assert res["claims"][0]["verdict"] == "pass" and res["claims"][0]["cite"][0]["source"] == S1
+    # an unverifiable claim is reported with the check, never a bare pass
+    wq = {"kind": "value", "record": "ex:r/test/t1", "path": "temperature", "value": {"value": 250},
+          "cite": [{"source": S1, "locator": "p. 1", "quote": "at 250 °C"}]}
+    chk = answering.render_answer(doc, [wq], "One test.", spec=spec)["check"]
+    assert chk["unverifiable"] == 1 and chk["failures"][0]["verdict"] == "unverifiable"
+    # coverage reads the citations cite: auto resolved to
+    val = {"kind": "value", "record": "ex:r/test/t1", "path": "temperature", "value": {"value": 250, "unit": "°C"},
+           "cite": "auto"}
+    cov = answering.check_answer(doc, spec, [val], answer=f"One test ran at 250 °C [{S1}, p. 1].")["coverage"]
+    assert cov["records_not_claimed"] == []

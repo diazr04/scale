@@ -754,13 +754,15 @@ def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict]
                     reasons.append(f"status: the claim says {c['status']!r}, the record {status!r}")
                 if not any(ev.get("source") == c["attributed_to"] for ev in p.get("evidence") or []):
                     reasons.append(f"{c['record']} is not reported in {c['attributed_to']}")
-                resolved = _auto_cites(c.get("cite"), list(p.get("evidence") or []))
+                own_ev = list(p.get("evidence") or [])
+                resolved = _auto_cites(c.get("cite"), sorted(own_ev, key=lambda ev: ev.get("source") != c["attributed_to"]))
                 reasons += _check_cites(resolved, list(p.get("evidence") or []), c.get("record"))
         verdict = "pass" if not reasons else ("unverifiable" if all(r.startswith("unverifiable") for r in reasons) else "fail")
         out.append({"index": i, "kind": kind, "verdict": verdict, **({"reasons": reasons} if reasons else {}),
                     **({"cite": resolved} if c.get("cite") == "auto" and isinstance(resolved, list) else {})})
     summary = {v: sum(1 for x in out if x["verdict"] == v) for v in ("pass", "fail", "unverifiable", "own")}
-    cov = coverage(answer, claims, doc) if isinstance(answer, str) else None
+    resolved_claims = [({**c, "cite": r["cite"]} if isinstance(c, dict) and "cite" in r else c) for c, r in zip(claims, out)]
+    cov = coverage(answer, resolved_claims, doc) if isinstance(answer, str) else None
     return {"claims": out, "summary": summary, **({"coverage": cov} if cov else {}),
             "note": "structural checks: the records, values, links, counts, completeness and citations a claim names; "
                     "whether its sentence says what the evidence says is a reader's judgment"}
@@ -798,13 +800,16 @@ def render_answer(doc: dict, claims: list[dict], lead: str, limits: str | None =
         rep = check_answer(doc, spec, claims, search, graph, evidence_index)
         claims = [({**c, "cite": r["cite"]} if isinstance(c, dict) and "cite" in r else c)
                   for c, r in zip(claims, rep["claims"])]
-        cov = coverage("\n\n".join(x for x in (lead, limits or "") if x), claims, doc)
+        own_words = [lead, limits or ""] + [c["says"] for c in claims if isinstance(c, dict) and isinstance(c.get("says"), str)
+                                            and c.get("kind") != "own"]
+        cov = coverage("\n\n".join(x for x in own_words if x), claims, doc)
         check = {"summary": rep["summary"],
                  "failures": [{k: r[k] for k in ("index", "kind", "verdict", "reasons") if k in r}
                               for r in rep["claims"] if r["verdict"] in ("fail", "unverifiable")],
                  "own_words": {k: cov[k] for k in ("numbers_not_claimed", "records_not_claimed",
                                                    "negative_statements_not_claimed")},
-                 "passes": not rep["summary"]["fail"] and cov["complete"]}
+                 "passes": not rep["summary"]["fail"] and cov["complete"],
+                 "unverifiable": rep["summary"]["unverifiable"]}
     nodes = {n["id"]: n for n in doc.get("nodes") or []}
     prefix = None
     if short_ids:
