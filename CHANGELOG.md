@@ -30,6 +30,12 @@
   Private), each with its colour and definition wherever it shows; a graph made or opened here takes its level from
   the strictest access its document states, as the egress gate reads it; "curated" is no badge; Unsaved stays a state
   beside the level; a new private graph is Private (access institution) unless the reader widens it.
+- **Two fixes to adding a source to a graph kept as parts (tools; no schema change, no migration).**
+  `scale graph contribute` no longer takes the same title and year for the same source when both sources state an
+  identifier of one kind that differs (sibling patents share a title and a year), so such a source is added instead
+  of refused as held already. Two links of the same ends and type that state different things (two comparisons with
+  different notes, a participant with and without its phase) are both kept, instead of the second dropped as a
+  repeat with only its evidence moved; a link stated twice with the same content is still one link.
 
 - **Any source into a graph of one's own, by one entry point (tools and a skill; no schema change, no migration).**
   `scale add-source FILE_OR_DOI --into DOC` (and the agent tool `scale_add_source`, gated by the destination's access)
