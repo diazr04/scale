@@ -1680,6 +1680,41 @@ function markMatches() {
 }
 $("card-close").onclick = () => { $("card").hidden = true; S.match = null; markMatches(); };
 $("card-collapse").onclick = () => $("card").classList.toggle("collapsed");
+$("card-max").onclick = () => {
+  const on = $("card").classList.toggle("max");
+  $("card-max").setAttribute("aria-pressed", String(on));
+  $("card-max").title = on ? "Restore" : "Maximize";
+};
+// resize from the top-right corner; the size is remembered in this browser (a convenience: it works without storage)
+(function cardResize() {
+  const c = $("card"), grip = $("card-grip"), KEY = "gx-card-size";
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (s && s.w > 200 && s.h > 120) { c.style.width = s.w + "px"; c.style.height = s.h + "px"; c.classList.add("sized"); }
+  } catch { /* no storage: the default size */ }
+  grip.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    const box = c.getBoundingClientRect(), host = c.offsetParent.getBoundingClientRect();
+    const x0 = e.clientX, y0 = e.clientY, w0 = box.width, h0 = box.height;
+    const maxW = host.right - box.left - 16, maxH = box.bottom - host.top - 16;
+    grip.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      c.classList.add("sized");
+      c.style.width = Math.max(280, Math.min(maxW, w0 + ev.clientX - x0)) + "px";
+      c.style.height = Math.max(160, Math.min(maxH, h0 - (ev.clientY - y0))) + "px";
+    };
+    const up = () => {
+      grip.removeEventListener("pointermove", move);
+      try { localStorage.setItem(KEY, JSON.stringify({ w: c.offsetWidth, h: c.offsetHeight })); } catch { /* not kept */ }
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up, { once: true });
+  });
+  grip.addEventListener("dblclick", () => {        // back to the default size
+    c.style.width = c.style.height = ""; c.classList.remove("sized");
+    try { localStorage.removeItem(KEY); } catch { /* nothing kept */ }
+  });
+})();
 
 async function search(q) {
   if (G?.entry.windowed && bundle?.drawn) return searchBundle(q);
