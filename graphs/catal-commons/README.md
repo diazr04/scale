@@ -1,4 +1,4 @@
-# Catalysis Commons (catal-commons)
+# SCALE Catalysis Commons (catal-commons)
 
 SCALE's evolving catalysis graph. It starts empty (its steward and project only) and grows one source at a time:
 each pull request adds `parts/sources/<slug>.json`, the source's entry in `rights.yaml` and, where it reaches
