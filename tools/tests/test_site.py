@@ -689,3 +689,22 @@ def test_each_graph_has_one_level_from_one_table_decided_by_what_its_document_sa
     assert {k: out[k] for k in docs} == {"public": "personal", "project": "team", "consortium": "team", "institution": "private",
                                          "embargoed": "private", "none": "private", "mixed": "team"}
     assert out["commons"] == "commons" and out["example"] == "example" and "synthetic" in out["synth"]
+
+
+def test_each_pinned_schema_version_is_published_whole(built):
+    """Two graphs of one version show the same schema: the page reads the version's own labels and link types, not
+    those a graph happens to use."""
+    from scale import pgraph
+    out, _ = built
+    data = json.loads((out / "data/graphs.json").read_text())
+    versions = {e["schema_version"] for e in data["graphs"] if e.get("schema_version")} | {data["commons_schema_version"]}
+    for v in versions - {None}:
+        s = json.loads((out / f"data/schemas/{v}.json").read_text())
+        spec = pgraph.load_spec(pgraph.spec_for(REPO, v, None, None))
+        assert s["version"] == v and set(s["labels"]) == set(spec["nodes"]) and set(s["edges"]) == set(spec["edges"])
+        used = json.loads((out / f"data/graphs/{next(e['id'] for e in data['graphs'] if e.get('schema_version') == v)}.json").read_text()) \
+            if any(e.get("schema_version") == v for e in data["graphs"]) else None
+        if used:
+            assert {n["label"] for n in used["nodes"]} <= set(s["labels"])
+    js = (REPO / "site/explorer.js").read_text()
+    assert "data/schemas/" in js and "of ${nl} labels" in js and 'id="schema-all"' in js

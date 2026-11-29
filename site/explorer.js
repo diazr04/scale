@@ -1000,6 +1000,8 @@ function renderGraphs() {
   wireWindow();
   const st = $("schema-toggle");
   if (st) st.onclick = (ev) => { ev.preventDefault(); G.base ? leaveSchema() : showSchema(); };
+  const sa = $("schema-all");
+  if (sa) sa.onclick = (ev) => { ev.preventDefault(); showSchema(!S.schemaAll); };
   $("graphs").querySelectorAll(".gx-graph-item").forEach((b) => (b.onclick = (ev) => {
     if (b.classList.contains("is-active")) {      // the open graph: its row folds and unfolds its facts (in the schema
       if (G.base && !ev.target.closest(".gx-graph-caret")) { leaveSchema(); return; }   // view, only its caret does)
@@ -1027,7 +1029,7 @@ function details() {
     ...windowRows(e),
     ["Source", L ? `added by you in this browser (${(L.manifest?.steps || []).filter((x) => x.step !== "new").length} sources)` : e.from === "service" ? "curated by the service just now" : e.from === "own-key" ? "curated by you, in this browser" : e.from ? `<a href="https://github.com/trace-ai-org/scale/tree/main/${esc(e.from)}">${esc(e.from)}</a>` : "a file on this computer"],
     ["Schema", `<a href="#" id="schema-toggle" title="${G.base ? "Back to the graph" : "Show the schema on the canvas"}">${esc(g.schema || "scale-catal")} v${esc(g.schema_version || "?")}</a>${G.base ? ` <span class="gx-subtle">(shown)</span>` : ""}<br>
-      ${B.labels.size} labels · ${B.rels.size} rel types · ${schemaPropCount(B).toLocaleString()} props`],
+      ${schemaUse(B, g.schema_version)}`],
   ].filter(Boolean);
   return `<div class="gx-graph-detail"><dl class="gx-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></div>`;
 }
@@ -1265,7 +1267,25 @@ function hit(ev) {
 // the properties its records carry and how many of them carry each. It is drawn on the canvas in place of the graph
 // (G.base keeps the graph); search, questions and the tools still read the graph.
 const SCHEMA = "schema:";
-function schemaOf(B) {
+// the schema a graph pins, as the site build wrote it (data/schemas/<version>.json): every label and link type of that
+// version, so that two graphs of one version show the same schema and say how much of it they use
+const SPECS = new Map();
+function schemaSpec(v) {
+  if (!v) return null;
+  if (!SPECS.has(v)) {
+    SPECS.set(v, undefined);
+    fetch(`data/schemas/${encodeURIComponent(v)}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((s) => { SPECS.set(v, s || null); if (s) renderGraphs(); });
+  }
+  return SPECS.get(v) || null;
+}
+function schemaUse(B, v) {
+  const sp = schemaSpec(v), props = schemaPropCount(B).toLocaleString();
+  if (!sp) return `${B.labels.size} labels · ${B.rels.size} link types · ${props} props in use`;
+  const nl = Object.keys(sp.labels).length, ne = Object.keys(sp.edges).length;
+  return `<span title="This graph uses ${B.labels.size} of the ${nl} labels and ${B.rels.size} of the ${ne} link types that ${esc(sp.schema || "the schema")} ${esc(sp.version)} defines">${B.labels.size} of ${nl} labels · ${B.rels.size} of ${ne} link types in use</span> · ${props} props${G?.base ? ` · <a href="#" id="schema-all">${S.schemaAll ? "only those in use" : `show all ${nl} labels`}</a>` : ""}`;
+}
+function schemaOf(B, all = false) {
   const nodes = new Map(), links = new Map();
   const tally = (into, props) => { for (const k of Object.keys(props || {})) into.set(k, (into.get(k) || 0) + 1); };
   for (const n of B.doc.nodes) {
@@ -1280,9 +1300,20 @@ function schemaOf(B) {
   const props = (s, what) => Object.fromEntries([["records", `${s.n.toLocaleString()} ${what}`],
     ...[...s.props].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
       .map(([k, c]) => [k === "name" || k === "records" ? `${k} (property)` : k, `on ${c.toLocaleString()} of ${s.n.toLocaleString()}`])]);
+  const sp = all ? schemaSpec(B.doc.graph?.schema_version) : null;
+  if (sp) {                                       // the labels of the version the graph never uses, greyed on the canvas
+    for (const [l, d] of Object.entries(sp.labels)) {
+      if (nodes.has(l)) continue;
+      const can = Object.entries(sp.edges).filter(([, e]) => e.from.includes(l) || e.to.includes(l)).map(([t]) => t);
+      nodes.set(l, { n: 0, props: new Map(), unused: { module: d.module, properties: d.properties.length, links: can } });
+    }
+  }
   return {
     graph: { title: `Schema of ${B.doc.graph?.title || B.entry.title}` },
-    nodes: [...nodes].map(([l, s]) => ({ id: `${SCHEMA}label/${l}`, label: l, props: { name: l, ...props(s, s.n === 1 ? "record" : "records") } })),
+    nodes: [...nodes].map(([l, s]) => ({ id: `${SCHEMA}label/${l}`, label: l, props: s.unused
+      ? { name: l, records: "none in this graph", module: s.unused.module, "properties defined": s.unused.properties,
+          "link types it can take": s.unused.links.join(", ") || "none" }
+      : { name: l, ...props(s, s.n === 1 ? "record" : "records") } })),
     links: [...links.values()].map((s) => ({ id: `${SCHEMA}rel/${s.a}/${s.type}/${s.b}`, type: s.type, source: `${SCHEMA}label/${s.a}`,
       target: `${SCHEMA}label/${s.b}`, props: props(s, s.n === 1 ? "link" : "links") })),
   };
@@ -1293,9 +1324,11 @@ function schemaPropCount(B) {
   for (const e of B.doc.links) for (const k of Object.keys(e.props || {})) seen.add(`${e.type}.${k}`);
   return seen.size;
 }
-function showSchema() {
-  if (!G || G.base) return;
-  const B = G, doc = schemaOf(B);
+function showSchema(all = false) {
+  if (!G) return;
+  if (G.base) { const keep = G.base; leaveSchema(); if (G !== keep) return; }
+  S.schemaAll = all;
+  const B = G, doc = schemaOf(B, all);
   const byId = new Map(doc.nodes.map((n) => [n.id, n])), out = new Map(), inn = new Map();
   for (const e of doc.links) {
     (out.get(e.source) || out.set(e.source, []).get(e.source)).push(e);
@@ -1303,10 +1336,15 @@ function showSchema() {
   }
   B.view = { kind: S.kind, rel: S.rel, sources: S.sources, hidden: S.hidden, extra: S.extra, pos: S.pos };
   G = { ...B, doc, byId, out, inn, base: B };
-  Object.assign(S, { kind: null, rel: null, sources: true, hidden: new Set(), extra: new Set(), match: null, selected: null, pos: new Map(), nodes: [] });
+  const used = new Set(doc.nodes.filter((n) => n.props.records !== "none in this graph").map((n) => n.id));
+  Object.assign(S, { kind: null, rel: null, sources: true, hidden: new Set(), extra: new Set(),
+    match: used.size < doc.nodes.length ? used : null, selected: null, pos: new Map(), nodes: [] });
   $("card").hidden = true;
   renderGraphs(); renderLegend(); showLegend(); draw();
-  status(`The schema of ${B.entry.title}: ${doc.nodes.length} labels, ${doc.links.length} label-to-label relationships. Click Knowledge graph or its name on the left to go back.`);
+  const v = B.doc.graph?.schema_version, sp = schemaSpec(v);
+  status(all && sp
+    ? `All ${doc.nodes.length} labels of ${sp.schema || "the schema"} ${sp.version}: the ${used.size} ${B.entry.title} uses, and the rest greyed (click one for the links it can take). Click Knowledge graph or its name on the left to go back.`
+    : `The schema in use by ${B.entry.title}: ${doc.nodes.length} labels, ${doc.links.length} label-to-label relationships${sp ? ` (of the ${Object.keys(sp.labels).length} labels ${sp.schema || "the schema"} ${sp.version} defines)` : ""}. Click Knowledge graph or its name on the left to go back.`);
 }
 function leaveSchema() {
   if (!G || !G.base) return;
