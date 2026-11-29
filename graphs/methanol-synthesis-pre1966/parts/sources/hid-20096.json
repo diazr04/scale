@@ -1724,9 +1724,11 @@
       "props": {
         "name": "Verslag processchema methanol fabriek",
         "kind": "thesis",
+        "date_basis": "published",
         "description": "Published 1960 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 7 pages ocr, 27 pages text_layer (tesseract 5.5.3 (eng, 300 dpi, 1 column)). Text not redistributed.",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1960",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

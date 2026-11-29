@@ -1,5 +1,7 @@
 # Queries that return context, not just answers
 
+The one-page reference is [plan-cheatsheet.md](plan-cheatsheet.md); this page gives every detail.
+
 Procedure: [`skills/query-graph/SKILL.md`](../skills/query-graph/SKILL.md). Competency
 questions: [`domain/competency/`](../domain/competency). The plan format is
 documented in `tools/pgraph_query.py`.
@@ -38,7 +40,14 @@ alone. CQ-11 binds dark controls both ways.
 scale graph query domain/examples/scale-catal/driving-force-examples/electro.json plan.yaml --format markdown
 ```
 
-A plan may also search the evidence by words and meaning (`text: {query, vars, mode, min_score}`,
+On one graph the command prints a summary unless a format is named (status, sizes, the distinct records, each stage's
+rows, what was left out, the first rows; no evidence): `--format model [--offset N] [--page-size N]` gives pages with
+evidence, `--format json` the whole result (what a script or `scale gap from-query` reads), `--format markdown` a
+readable table. Across graphs (`--graph`) it gives the whole result.
+
+Without numpy (`pip install scale-catal` without the `search` extra), the evidence index is a pure-Python keyword
+index with the same words and BM25 scores: a search in another mode runs as a keyword search and its result says so
+(`mode: keyword`, `note`). A plan may also search the evidence by words and meaning (`text: {query, vars, mode, min_score}`,
 which reads the evidence index saved by `scale graph index`, or builds it in memory from the document when
 none is saved beside it), ask for sources published before a date
 (`published_before`), leave out rows that rest only on second-hand evidence (`own_work_only: true`) and read embargoes on a
@@ -125,8 +134,12 @@ is converted unless the filter asks (`convert: true`, below):
   `no_matching_record`. An optional step's comparisons, and those on rows that pass the step (and
   that a later stage may leave out), are only counted: they never change the status.
 - A unit that is not non-empty text, a `basis` that is not non-empty text or sits on a filter that
-  compares no number in a unit, a filter number that is not a number, and `convert` are plan
-  errors. Unit conversion is planned with the units change; until then, run one plan per unit.
+  compares no number in a unit, a filter number that is not a number, and a `convert` that is not
+  true or false, or sits on a filter that compares no number, are plan errors. `convert: true` on a
+  numeric filter also compares values in another unit of the same quantity, converted exactly
+  (temperature: K, °C, °F; absolute pressure: Pa, kPa, MPa, bar, mbar, atm, Torr, mmHg, psi; time:
+  s, min, h, d); nothing else is converted (no gauge pressure, no basis, no unit read from a text).
+  Without it, run one plan per unit.
 - A value that is a one-sided bound (its `bound`: `upper`, "did not exceed 1 %", or `lower`, "at
   least 2") is never read as the exact number. It passes a filter only when every number the bound
   allows passes (at most 1 % passes `le 2 %`), fails when none does (`gt 1.5 %`), and is left out
@@ -370,6 +383,136 @@ so a plan can ask for what has no link of a kind: bind it optionally and filter
 `{var: notice, prop: id, op: missing}` ("the tests whose source no notice reaches"). Before this was
 fixed (2026-10-06), such a filter dropped every row. A `where` filter names a variable that `match` or a
 step declares; any other name (a misspelling) is an error, not a filter that every row passes.
+
+## Joins, paths, patterns and groups
+
+A question that reasons across records (one that closes a loop, follows a chain of any length, asks what is not
+there, or counts) is one plan, not several plans read side by side. Each construct keeps what a row already carries:
+its records, the links it cites and what was left out by reason.
+
+```yaml
+question: Which claims are about a catalyst that the test supporting them used?
+match: {label: CatalyticTest, as: test}
+steps:
+  - {from: test, edge: SUPPORTS, to: Claim, as: claim}
+  - {from: test, edge: USES_CATALYST, to: CatalystSample, as: sample}
+  - {from: sample, edge: HAS_FORMULATION, to: Catalyst, as: catalyst}
+  - {from: claim, edge: ABOUT, to: Catalyst, as: catalyst}    # catalyst is bound: the claim's must be the test's
+group_by: [claim]                                             # each claim once, however many rows reach it
+```
+
+- **Alternatives and either direction.** A step's `edge` may be a list (`edge: [SUPPORTS, TESTS, CONTRADICTS]`:
+  a link of any of them, each with its specializations) and its `direction` `both` (a link either way, for a relation
+  that has no direction of its own: `COMPETES_WITH`, `COMPARED_WITH`, `PRECEDES` read backwards and forwards). A step
+  with alternatives takes no `edge_where` on a property only one of them declares.
+- **Joins.** A step whose `as` names a variable already bound keeps a row only when the record it reaches is that
+  variable's: a pattern that closes on itself (a feed species that is also a component of the test's catalyst, a
+  comparison between two catalysts of one source). An optional join keeps the row as it is when it finds nothing.
+  Only an edge step joins.
+- **Comparing two records.** A plan-level filter `{var: a, op: same | differs, other: b}` keeps the rows whose two
+  variables bind the same record, or two different ones (a control that used another sample than its test); `{var:
+  a, op: before, other: b}` keeps the rows whose `a` record's id sorts before `b`'s, so that each unordered pair (two
+  co-authors, two compared catalysts) is listed once; a row whose variable is unbound passes none of them.
+- **Paths of any length.** `hops` on an edge step follows its edge type (and the types that specialize it) several
+  times in its direction: `hops: 3` exactly three links, `hops: {min: 1, max: 20}` one to twenty, `{min: 1}` one to
+  32 (at most 256). Intermediate records may have any label, or the one `via` names; `to` and `where` apply to the
+  record reached. Each record reached is bound once, with the links of the first, shortest, walk that reaches it,
+  cited as a one-link step's link is; the row's `paths` gives its number of links and the records passed. A walk may
+  pass a record twice, so a step from `u` with `as: u` and `hops: {min: 1}` finds the records on a loop (a recycle
+  stream). A walk cut at its max with records further along is named in `limitations`. A path step takes no
+  `edge_as` or `edge_where`.
+- **Patterns: what is there and what is not.** A pattern may list alternatives, `{from: x, exists: {any: [[steps],
+  [steps]]}}` (or `absent: {any: ...}`): a match in any alternative is a match, and when none matches but one could
+  not decide, the pattern is undecided, never a no (each alternative sees the variables bound before the pattern, and
+  none sees another's). `{from: x, exists: [steps]}` keeps the rows whose steps, run from
+  the row, match; `{from: x, absent: [steps]}` the rows whose steps match nothing. A pattern binds nothing in the row:
+  its variables are its own, its records are not cited (bind them with ordinary steps to cite them), and a step of it
+  that names a variable bound outside closes on that record, so "a claim about no catalyst its test used" is an
+  `absent` pattern that ends on the outer `catalyst`. Its steps may filter, follow paths and nest patterns. An
+  absence is decided only when every comparison the pattern needed could be made: a row whose pattern found nothing
+  because a value it compares is missing, in another unit or a one-sided bound is left out with the reason
+  `absence_undecided` (and an `exists` that could not decide counts as `rows_not_evaluated`), so the status is
+  `missing_context`, never an absence the graph does not show. A pattern is undecided when any candidate on the way
+  could not be compared, even when another candidate passed that step and failed later, and an undecided pattern
+  nested in another leaves that one undecided too. A match whose added links and records rest only on retracted or
+  withdrawn sources does not count, as such a row is left out (`include_retracted: true` counts it), and so do the
+  other rules a row follows: under `published_before` a match citing a source of that year or later does not count
+  and one with no dated source leaves the pattern undecided, under `own_work_only` a match resting only on
+  second-hand evidence does not count (each named in `coverage.pattern_matches_not_counted`); matches that bind
+  the same records are one. A step starts from a variable bound where it stands: a pattern sees what is bound before
+  it and keeps its own variables, so two sibling patterns may each bind `v`. What is absent in this graph may be reported
+  elsewhere, or not curated.
+- **What a result holds.** Every result says whether it gives rows or groups (`result_kind`) and how many it
+  matched and returned (`returned: {kind, matched, returned}`; a grouped one also the rows it grouped): a plan's limit
+  that kept fewer than it matched is named in `limitations`, and the answer is incomplete until the plan runs with a
+  larger limit. The model view pages groups as it pages rows (`counts.groups_matched`, `groups_returned`,
+  `page.next`).
+- **Groups.** `group_by` (variables, or `variable.property`) turns the rows into groups, one per distinct key: the
+  result's `groups` give each group's `key`, the `names` of its records, its `rows` and every `aggregate`, and, with
+  `evidence: true`, the `evidence_sources` its rows cite, their `evidence_source_count` and the
+  `earliest_source_year`. Aggregates (`fn`, `as`):
+  `count` (rows: one per combination of the records bound, so a test with two components counts twice),
+  `count_distinct` and `collect` (a variable's distinct records; collect lists up to 200 and gives the total),
+  `min` and `max` (a property's smallest or largest number over the group's distinct records, with the record it
+  comes from: a plain number such as a source's `year`, or a value in the aggregate's `unit`, compared as a filter
+  compares one: spelled as written, never converted, a one-sided bound never read as its number, a range read at its
+  lower end for min and its upper end for max, what was left out counted by reason in the group's `left_out`).
+  `having` filters groups by an aggregate with a number (`{prop: sources, op: ge, value: 3}`; a group whose
+  aggregate has no value is neither kept nor failed but listed in `groups_not_evaluated`, and the status is
+  `missing_context` when no group is left), `order_by` orders them by an
+  aggregate or a key, and `limit` limits them. A grouped plan returns `groups` and `group_count`, not rows; with no
+  aggregate, it lists each key once (distinct). A limit that would cut through groups tied on the `order_by` values is
+  named in `limitations`; `limit_ties: true` keeps every group of the tie (`returned.tied_at_limit`), so a top 5 never
+  drops a group that has the same count as the fifth. Group keys and aggregated properties are checked against the schema
+  (an undeclared one is a `schema_gap`); `min` and `max` read only the entries a row's filters selected. With
+  `evidence: true`, a group names the publication status of a retracted or corrected source it rests on
+  (`source_status`) and counts its second-hand rows; for locators and quotes, run the plan without `group_by`. A
+  federated query and a TRACE-AI crosswalk take no `group_by`. Counts are of records curated in this graph: a count of sources is not
+  a count of independent works. A `comparison: scientific` plan groups its rows by unit and context itself and takes
+  no `group_by`.
+
+```yaml
+question: Which components appear in the catalysts of tests from at least 8 sources, and since when?
+match: {label: CatalyticTest, as: test}
+steps:
+  - {from: test, edge: USES_CATALYST, to: CatalystSample, as: sample}
+  - {from: sample, edge: HAS_FORMULATION, to: Catalyst, as: catalyst}
+  - {from: catalyst, edge: HAS_COMPONENT, to: ChemicalSpecies, as: species}
+  - {from: test, edge: REPORTED_IN, to: Source, as: source}
+group_by: [species]
+aggregate:
+  - {fn: count_distinct, var: source, as: sources}
+  - {fn: min, var: source, prop: year, as: first_year}
+having: [{prop: sources, op: ge, value: 8}]
+order_by: [{prop: sources, desc: true}]
+```
+
+## Grounding and plan diagnostics
+
+Before a plan is written, `scale graph ground <graph> "<name>"` (`scale_ground`) says what a name stands for: candidate
+records, each with the rule that matched it (its id; its formula as printed, case included, so CO is never Co; its name;
+an alias, zinc oxide for ZnO; the words of its name; or, with `--element`, every record whose formula holds the element
+or whose name names it: chromium in any compound), the most linked first within a rule, with its label, formula and link
+types. `ambiguous` says that several records match equally: they are different records (two species named zinc oxide,
+CuO and Cu2O for copper oxide), chosen by their links and label or asked about, never merged. It also names the schema
+concepts the words name: labels with the labels they include (Instrument includes ProcessUnit and Reactor), edge types
+(poisoned: INHIBITED_BY) and vocabulary values (promoter: a role of HAS_COMPONENT), each with how often the document uses
+it.
+
+After a plan is written, and always before an empty or small answer is read as an absence, `scale graph explain <graph>
+<plan>` (`scale_explain`) diagnoses it on the document: a step whose link the graph never makes from that label (with
+the labels it does reach, a parent label covering them, a reversed direction, or a two-step route the graph uses, such as
+Catalyst <-HAS_FORMULATION- CatalystSample <-USES_CATALYST- CatalyticTest), a `to` that keeps only some of the links, a
+typo in a label, edge or property, a vocabulary value the schema does not hold (and the values it does), a unit no value
+is in (the units in use, a near spelling, `convert: true` where it applies), an id the graph does not have, a key the
+engine does not read, and the rows each stage kept. Its suggestions are never applied: narrowing or widening a question
+is a decision, and a plan is never weakened until rows appear.
+
+Before writing that something is not recorded, `scale graph profile <graph> --label L` (or `--edge E`, or `--plan PLAN
+--var x` for the records a plan binds; `scale_profile`) shows what those records hold: every property in use, how many
+fill it, the statuses and units of its values, their sub-fields (a basis, a note, the reported text) and a few examples,
+the evidence they carry (quoted or withheld, never the quotes) and their links. The notes on comparison links, a basis
+on a space velocity or a date in a source's description are found there before an answer says there is none.
 
 ## Retracted and corrected sources
 

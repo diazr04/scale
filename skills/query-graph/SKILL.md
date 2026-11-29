@@ -9,6 +9,13 @@ inputs:
 allowed-tools:
   - Bash(scale graph describe:*)   # what the schema can express
   - Bash(scale graph stats:*)   # the units in use and the link patterns of a document
+  - Bash(scale graph ground:*)   # what a name stands for: candidate records and schema concepts
+  - Bash(scale graph explain:*)   # a plan diagnosed on the document, with suggested repairs
+  - Bash(scale graph profile:*)   # what a set of records holds: every property, note and basis in use
+  - Bash(scale graph retrieve:*)   # several routes reconciled by code, with completeness
+  - Bash(scale graph pattern:*)   # reusable plan patterns
+  - Bash(scale graph check-answer:*)   # an answer's typed claims checked against the graph
+  - Bash(scale graph render-answer:*)   # the answer written from its claims, each fact once
   - Bash(scale graph query:*)   # patterns, filters, evidence search, dated paths
   - Bash(scale graph search:*)   # evidence by words and meaning (vectors + BM25)
   - Bash(scale graph recipe:*)   # a preparation read whole: its stages and steps in order
@@ -48,12 +55,18 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
 
 ## Procedure
 
+Start from the one-page reference, `docs/plan-cheatsheet.md` (a plan, the reasoning constructs, the answering
+order); read docs/querying.md only for a detail it points to. `scale graph query` prints a summary (`view:
+summary`); read pages with evidence (`--format model`) only for what the answer cites.
+
 1. **Name the distinctions** the question needs (a composition, a feed, a driving force, a control,
    a date, an evidence path, each link type the question names). "Which observations support this
    assignment?" needs evidence; "which rates are comparable?" needs compatible conditions and units.
    List each requirement the question states (a composition and its ratio, a phase, a shape, a size, a
    support, a route) as a distinction of its own.
-2. **Find the vocabulary:** `scale graph describe CatalyticTest HAS_COMPONENT … --domain catalysis`;
+2. **Find the vocabulary:** ground every name with `scale graph ground <graph> "<name>"` (candidate records with the
+   rule that matched each; `--element` for an element in any compound; an ambiguous name is several records: choose by
+   their links, or ask, never merge) and read the schema concepts it names; `scale graph describe CatalyticTest HAS_COMPONENT … --domain catalysis`;
    `scale graph stats <graph>` for the units in use per property (`units_in_use`) and the link
    patterns (`link_patterns`: source label, link type, target label, count); search the evidence for
    the words the sources use: `scale graph search <graph> "sulfur poisoning" --published-before 1959`.
@@ -86,14 +99,49 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
    CQ-20 sizes by technique, CQ-21 what a fitted coordination number rests on and CQ-22 what a source leaves
    unstated). A step on an edge
    type follows its specializations too (`CONTROL_FOR` finds `DARK_CONTROL_FOR` links), as `to` finds subtypes.
+   A question that reasons across records is still one plan (docs/querying.md, "Joins, paths, patterns and
+   groups"): a step whose `as` names a bound variable closes the pattern on that record (a join); `{var: a, op:
+   differs, other: b}` compares two records; `edge: [A, B]` follows any of several link types and `direction:
+   both` either way; `exists: {any: [[...], [...]]}` asks for one of several patterns; `op: before` lists each
+   unordered pair once; `limit_ties: true` keeps a top k's ties; `hops` follows a chain of links of any length (`{min: 1}` with the
+   start's own variable finds loops); `{from: x, absent: [steps]}` and `exists` ask what is or is not there (an
+   absence it cannot decide is left out as `absence_undecided`, never assumed); `group_by` with `aggregate`
+   (`count_distinct`, `collect`, `min`, `max`, `count`) and `having` counts, ranks and dates by group, and gives each
+   key once. Count records with `count_distinct` on their variable, not rows. Never count, join or set-subtract rows
+   by reading them when a plan can do it.
    A question with several requirements takes one plan that asks for them all and one plan per requirement,
    whatever else the records hold: the record that reaches a 5 nm size or an ordered phase with other elements
    is found too, and is often the one that says how (for a proposal, step 6's `scripts/precedents.py` does this with
    one plan).
-4. **Run it:** `scale graph query <graph> plan.yaml --format markdown` (or `scale call query`). Run the plans of a
+4. **Run it:** `scale graph query <graph> plan.yaml` (the summary; `--format model` for pages with evidence, or
+   `scale call query`). Before reading an empty
+   or small answer as an absence, run `scale graph explain <graph> plan.yaml`: it says which step kept nothing and why
+   (a label the graph never links that way, a unit no value is in, an id it does not have) and suggests repairs, which you
+   decide on. Run the plans of a
    question together, in one script, and read their rows by code. On a large document, call the tools through one
    process that keeps it loaded (`scale mcp`, `scale serve`, or `ScaleToolkit` in Python): each `scale graph` or
    `scale call` command reads the whole document again.
+   For a discovery, an exhaustive list, a count of what a source reports or an absence, run the plan and a second route
+   together (`scale graph retrieve <graph> request.yaml`: routes are plans with the `key` variable whose records they
+   find, or evidence searches with the `label` of the records their hits cite; a second path to the same records says
+   `checks: <route>`; `combine` unites, intersects or subtracts them by code), read the disagreements and the records
+   only one route found, and take the wording of an absence from its
+   `completeness` ("not found by these routes" unless it says the routes are exhaustive). Patterns for common plans:
+   `scale graph pattern` (docs/answering.md, "Retrieval and reconciliation").
+   Search first, claim last: run every route, read what only one route found and profile the records the answer rests
+   on before writing the answer or its first claim; claims check what was found, they never replace finding more.
+   Before presenting an answer, write its factual claims as typed claims (a value, a relation, a count with the plan
+   that recomputes it, an absence with the retrieval it rests on, an authors' interpretation with its status, each
+   cited, or `cite: auto`) and write the answer from them: `scale graph render-answer <graph> claims.json --lead
+   "..." --limits "..." --out answer.md` writes each fact once and checks the claims and your words: fix or drop
+   every claim that fails, say which are unverifiable (a quote withheld for copyright), and claim, label as your own
+   computation (`own: {text, note}`) or drop every number and record it lists; rerun until it passes; `answer.md` is
+   the answer.
+   Before writing that the graph or its records do not hold something (a date, a basis, an outcome, a comparison),
+   profile those records (`scale graph profile <graph> --label L | --edge E | --plan plan.yaml --var x`): most such
+   sentences are about a field never read. Each that remains needs an absence claim whose `says` quotes it, or the
+   wording "not found by these routes"; the coverage lists those without one. The check is structural; whether a sentence says what its evidence
+   says stays your judgment and the reader's.
 5. **Read the kind of answer and the coverage:** `answered`; `no_matching_record` (none in this
    graph, which says nothing about the literature); `missing_context` (records match but a value
    needed is missing or in another unit; see `excluded` and `missing_context`); `schema_gap` (the

@@ -139,10 +139,14 @@ def answer(graph_path: Path, question: str, client, model: str, max_turns: int, 
 
     def run_query(a: dict):
         # the model view: the result without its repetition, its rows in pages a tool result holds (page.next)
-        res = kit.call("query", {"path": graph_path.name, "plan": a["plan"], "view": "model",
-                                 "offset": int(a.get("offset") or 0), "page_chars": PAGE_CHARS})
+        if a.get("summary") and not a.get("offset"):   # a short read first: what the result holds, no evidence
+            res = kit.call("query", {"path": graph_path.name, "plan": a["plan"], "view": "summary"})
+        else:
+            res = kit.call("query", {"path": graph_path.name, "plan": a["plan"], "view": "model",
+                                     "offset": int(a.get("offset") or 0), "page_chars": PAGE_CHARS})
         plans.append({"plan": a["plan"], "status": res.get("status") or res.get("error"),
-                      "rows": res.get("row_count", 0)})
+                      "rows": (res.get("returned") or {}).get("matched", res.get("row_count", 0)),
+                      "kind": (res.get("returned") or {}).get("kind", "rows")})
         return res
 
     tools = [
@@ -157,7 +161,33 @@ def answer(graph_path: Path, question: str, client, model: str, max_turns: int, 
         _tool("query", "Run a graph query plan (scale graph query): match, steps, where, return, evidence, order_by, "
               "limit, text, published_before. Returns rows, the kind of answer and the coverage, in the model view "
               "(view.legend says how to read it; each evidence item once, as E1..En); offset fetches the page "
-              "page.next names.", {"plan": {"type": "object"}, "offset": {"type": "integer"}}, ["plan"]),
+              "page.next names; summary: true gives a short read first (sizes, stages, first rows, no evidence).",
+              {"plan": {"type": "object"}, "offset": {"type": "integer"}, "summary": {"type": "boolean"}}, ["plan"]),
+        _tool("ground", "What a name stands for in this graph (scale graph ground): candidate records with the rule "
+              "that matched each (a formula keeps its case), ambiguity said, never resolved; element: true for an "
+              "element in any compound.", {"mention": {"type": "string"}, "label": {"type": "string"},
+                                           "element": {"type": "boolean"}}, ["mention"]),
+        _tool("profile", "What a set of records holds (scale graph profile): every property in use, how many fill it, "
+              "statuses, units, sub-fields and examples, for a label, an edge type or a plan's variable.",
+              {"label": {"type": "string"}, "edge": {"type": "string"}, "plan": {"type": "object"},
+               "var": {"type": "string"}}),
+        _tool("explain", "Diagnose a plan on this graph before reading an empty or small answer (scale graph explain): "
+              "what each step reaches, typos, units in use, missing ids, with repairs suggested, never applied.",
+              {"plan": {"type": "object"}}, ["plan"]),
+        _tool("retrieve", "Several routes (plans keyed on a variable, evidence searches keyed on a label; checks: "
+              "<route> for a second path to the same records) reconciled by code, with completeness: the wording an "
+              "absence may take (scale graph retrieve).", {"routes": {"type": "array", "items": {"type": "object"}},
+                                                           "combine": {}, "intent": {"type": "object"}}, ["routes"]),
+        _tool("pattern", "Reusable plan patterns (no name: the list), or one compiled to a plan with params.",
+              {"name": {"type": "string"}, "params": {"type": "object"}}),
+        _tool("render_answer", "Write the answer from its typed claims so each fact is written once (scale graph "
+              "render-answer): lead, claims (cite: auto cites a record's own evidence), limits; returns cited Markdown "
+              "and its check: fix what it lists and render again.",
+              {"claims": {"type": "array", "items": {"type": "object"}}, "lead": {"type": "string"},
+               "limits": {"type": "string"}}, ["claims", "lead"]),
+        _tool("check_answer", "Check the answer's typed claims (values, relations, counts, absences, interpretations, "
+              "each cited) against the graph before giving it (scale graph check-answer).",
+              {"claims": {"type": "array", "items": {"type": "object"}}, "answer": {"type": "string"}}, ["claims"]),
     ]
     handlers = {
         "describe": lambda a: kit.call("describe", {"names": a.get("names") or [], "domain": "catalysis",
@@ -169,6 +199,18 @@ def answer(graph_path: Path, question: str, client, model: str, max_turns: int, 
                                                 **({"published_before": a["published_before"]}
                                                    if a.get("published_before") else {})}),
         "query": run_query,
+        "ground": lambda a: kit.call("ground", {"path": graph_path.name, "mention": a["mention"],
+                                                **{k: a[k] for k in ("label", "element") if a.get(k) is not None}}),
+        "explain": lambda a: kit.call("explain", {"path": graph_path.name, "plan": a["plan"]}),
+        "profile": lambda a: kit.call("profile", {"path": graph_path.name,
+                                                  **{k: a[k] for k in ("label", "edge", "plan", "var") if a.get(k)}}),
+        "retrieve": lambda a: kit.call("retrieve", {"path": graph_path.name, "routes": a["routes"],
+                                                    **{k: a[k] for k in ("combine", "intent") if a.get(k) is not None}}),
+        "pattern": lambda a: kit.call("pattern", {k: a[k] for k in ("name", "params") if a.get(k) is not None}),
+        "render_answer": lambda a: kit.call("render_answer", {"path": graph_path.name, "claims": a["claims"],
+                                                              "lead": a["lead"], **({"limits": a["limits"]} if a.get("limits") else {})}),
+        "check_answer": lambda a: kit.call("check_answer", {"path": graph_path.name, "claims": a["claims"],
+                                                            **({"answer": a["answer"]} if a.get("answer") else {})}),
     }
     system = (_skill(repo, "query-graph") + "\n\n# Working here\n\nYou answer in a web page, through the tools given "
               "(no shell). The graph is the one the user is viewing. Write the answer in Markdown: every factual "

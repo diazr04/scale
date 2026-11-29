@@ -1389,9 +1389,11 @@
       "props": {
         "name": "De technische synthese van methanol",
         "kind": "thesis",
+        "date_basis": "published",
         "description": "Published 1950 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 29 pages text_layer. Text not redistributed.",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1950",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

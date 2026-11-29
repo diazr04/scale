@@ -490,6 +490,9 @@ def run(members: list[dict], plan: dict, identity_map: dict | None = None, limit
     if len(set(aliases)) != len(aliases):
         raise ScaleError("each graph of a federated query has its own alias")
     plan = json.loads(json.dumps(plan, default=pgraph_query._plain))
+    if plan.get("group_by") or plan.get("aggregate") or plan.get("having"):
+        raise ScaleError("group_by, aggregate and having summarize one document's rows: a federated query returns the "
+                         "rows of each graph, never merged, so run the grouped plan on each graph and report each apart")
     joins = _check_joins(plan, aliases)
     scientific = plan.get("comparison") == "scientific"
     as_of = pgraph_query.embargo_day(plan.get("as_of"), pgraph.embargo_today())

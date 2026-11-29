@@ -1018,12 +1018,14 @@
       "props": {
         "name": "Catalysts for the synthesis of methyl alcohol.",
         "kind": "patent",
+        "date_basis": "granted",
         "description": "Published 1928-10-10 (grant date printed on the patent (read from the page)); in scope: before the 1966-01-01 cutoff. Text: 4 pages text_layer. Text not redistributed.",
         "identifiers": {
           "patent": "PL9584B1"
         },
         "licence": "no verified licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1928-10-10",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

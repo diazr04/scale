@@ -1027,10 +1027,12 @@
       "props": {
         "name": "Some Observations of Ammonia and Methanol Catalysts",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1937 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 8 pages text_layer. Text not redistributed.",
         "doi": "10.1149/1.3498287",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1937",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

@@ -1395,9 +1395,11 @@
       "props": {
         "name": "Methanol uit CO en H2",
         "kind": "thesis",
+        "date_basis": "published",
         "description": "Published 1960 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 24 pages text_layer. Text not redistributed.",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1960",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

@@ -103,9 +103,11 @@
       "props": {
         "name": "THE SYNTHESIS OF METHANOL-C14 AND METHYL IODIDE-C14 BY HIGH PRESSURE HYDROGENATION",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1951 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 11 pages text_layer. Text not redistributed.",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1951",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

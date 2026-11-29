@@ -33,6 +33,67 @@ measured the tools' real output on the public methanol graph.
 11. **Reversible compression.** Remove repetition before removing information; paginate rather than truncate.
 12. **Mechanical checks, honestly labelled.** The page checks references, not meaning.
 
+## Retrieval and reconciliation
+
+An answer is found by a small loop, each step leaving something a reader can inspect. Finding comes before writing:
+every route is run, what only one route found is read, and the records the answer rests on are profiled before the
+first sentence or claim is written. Claims check what was found; they never stand in for finding more.
+
+1. **Intent.** Say what is asked: the answer kind (lookup, list, count, ranking, comparison, path, explanation,
+   absence), its grain (records, result entries, sources, independent works, pairs, groups), the entities and
+   requirements, and whether the answer must be an exact lookup, exhaustive, or a discovery.
+2. **Ground** every name (`scale graph ground`): candidate records with the rule that matched each; an ambiguous name is
+   several records, chosen by their links or asked about, never merged; an element in any compound with `--element`.
+3. **Plan** from a pattern where one fits (`scale graph pattern`: tests by their catalysts' components, distinct counts,
+   reachability, loops, records without a link, claims about a record), adapted and read before it runs; `scale graph
+   explain` diagnoses it.
+4. **Retrieve by routes** (`scale graph retrieve`, `scale_retrieve`): the structured plan, and for a discovery or an
+   exhaustive question an evidence search for the words the sources use (or a second plan by another path). The routes
+   run on one loaded document and are combined by code (union, intersection, difference), each record keeping the
+   routes that found it and the evidence its rows cite.
+5. **Read what only one route found.** A route that is another path to the same records says so (`checks: <route>`);
+   its disagreements with that route are measured before any set operation (`disagreements`), so an intersection never
+   hides them. A record only the search found is a record the plan missed or one the search found by a stray word:
+   read it, and either widen the plan or say why it does not answer.
+6. **Completeness.** `routes_complete` says every route ran to completion: no limit cut it, no comparison or absence
+   was undecidable, no record was left out for a value missing or not comparable, no path stopped at its max, no text
+   search or evidence search stopped at its k, and a search found quotes at all. `exhaustive_for_these_routes` adds
+   that a route checks another's recall and they agree. Otherwise an absence is written "not found by these routes",
+   never "none". An exact lookup (`intent.completeness: exact_lookup`) needs one complete plan; an absence, an earliest
+   record, a consensus or a causal reading needs a checking route, and a structured plan among the routes. Records come
+   in pages (`offset`, `page_size`, `page.next`); a result entry is a record of its own (`record#path`).
+7. **Write** the answer from its claims (`scale graph render-answer`, `scale_render_answer`: the lead in the writer's
+   words, then the values as one table with citations, relations, counts, the authors' readings, what is missing and
+   own computations, each fact written once). A claim's `cite: auto` cites its record's own evidence (the first
+   distinct sources and locators), so a writer never copies a locator; the command checks the claims and the lead and
+   limits as below, and exits 1 until they pass. Look at results in the summary first (`scale graph query`'s default,
+   `view: summary`: sizes, stages, the first rows, no evidence) and read with evidence only what the answer cites. Each claim comes from the rows and groups the routes returned, cited to their evidence (below); the authors'
+   readings apart. Then **check** the claims (`scale graph check-answer`, `scale_check_answer`, the explorer's
+   check_answer): typed as a value (a record's or a result entry's value as reported), a relation, a count (recomputed
+   from its plan or retrieval), an absence (its wording against the retrieval's completeness) or an interpretation (a
+   claim or hypothesis with its recorded status and source), each with its citations. A citation passes only when its
+   source and locator are evidence of that record (of that entry, for a result entry) and a quoted phrase is in that
+   item; a quote withheld for copyright is unverifiable, not failed. A record that a result returned only in a plan or
+   an exclusion supports nothing. Given the answer's text (`--answer`), it also lists every number and cited record the
+   text states that no claim backs (`coverage`: years, pages, tables, figures, examples and patent numbers aside); each
+   is claimed, labelled as the writer's own computation (`own: {text, note}`, never checked), or dropped. It lists too
+   every sentence that says what the graph or its records do not hold ("the graph records only the year", "these links
+   carry no outcome", "no test records the comparison", "none of the 83 values qualify"): each needs a claim whose
+   `says` quotes it (an absence with its retrieval, a value whose status says it), or the wording "not found by these
+   routes", or is dropped; profile the records first (`scale graph profile`), since most such sentences are written
+   about a field the answer never read. The check is structural and never says that a sentence is right.
+
+Every host offers the same answering tools, reaching the same code: the agent tools and MCP (`scale_describe`,
+`scale_stats`, `scale_search`, `scale_query`, `scale_ground`, `scale_explain`, `scale_retrieve`, `scale_pattern`,
+`scale_check_answer`), the explorer in the browser, the hosted service's question loop, and the query-graph skill's
+commands (`tools/tests/test_answering_hosts.py` keeps them so). Without numpy (a plain install), evidence search runs on
+keywords only, with the same words and BM25 as the full index, and says so in its result.
+
+What stays with the model: reading the question, judging relevance, choosing comparisons that make sense, separating
+observations from the authors' readings. What the tools do: match names, check plans, traverse, set operations, counts,
+provenance, completeness. Nothing is filled in: no typical values, no merged identities, no value chosen between two
+that disagree.
+
 ## The answer
 
 - **Lead**: the answer in one to three sentences.

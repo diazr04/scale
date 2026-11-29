@@ -1606,10 +1606,12 @@
       "props": {
         "name": "The engineering problems associated with the high pressure synthesis of ammonia and methyl alcohol and with the oxidation of ammonia to nitric acid.",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1945 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 14 pages ocr, 146 pages text_layer (tesseract 5.5.3 (eng, 300 dpi, 1 column)). Text not redistributed.",
         "doi": "10.25959/23233454",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1945",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

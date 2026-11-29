@@ -1421,10 +1421,12 @@
       "props": {
         "name": "Effect of Gamma-Radiation on the Synthesis of Methanol over Zinc Oxide",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1959 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 2 pages text_layer. Text not redistributed.",
         "doi": "10.1038/1841061a0",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1959",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

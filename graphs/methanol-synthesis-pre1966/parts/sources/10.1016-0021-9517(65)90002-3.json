@@ -951,10 +951,12 @@
       "props": {
         "name": "Mutual influence of adsorption of hydrogen and carbon monoxide on a methanol synthesis catalyst*1",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1965 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 7 pages text_layer. Text not redistributed.",
         "doi": "10.1016/0021-9517(65)90002-3",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1965",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

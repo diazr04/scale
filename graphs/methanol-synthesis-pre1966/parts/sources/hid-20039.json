@@ -1263,9 +1263,11 @@
       "props": {
         "name": "Synthese-gasfabriek der methanol-synthese",
         "kind": "thesis",
+        "date_basis": "published",
         "description": "Published 1953 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 23 pages text_layer. Text not redistributed.",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1953",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

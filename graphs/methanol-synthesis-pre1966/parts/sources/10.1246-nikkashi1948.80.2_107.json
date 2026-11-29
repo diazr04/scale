@@ -508,10 +508,12 @@
       "props": {
         "name": "Changes in the Activity and Structure of ZnO?Cr03 Catalyst for Methanol Synthesis by High Temperature Treatment in Reducing Atmosphere",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1959 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 4 pages text_layer. Text not redistributed.",
         "doi": "10.1246/nikkashi1948.80.2_107",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1959",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

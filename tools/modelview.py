@@ -55,7 +55,8 @@ QUERY_LEGEND = (
     "locator, kind, quote or transcription; quote_of En: the same quote as En's). sources: each source once, with the "
     "year, publication status, kind and peer review every item of it carries. excluded[].filter_ref (order_by_ref): "
     "the plan's filter in filters. page.next: the arguments that fetch the next rows; counts.rows_matched counts every "
-    "match, rows_returned what the plan's limit kept.")
+    "match, rows_returned what the plan's limit kept. A grouped plan (group_by) gives groups[] instead of rows: each "
+    "group's key, names, rows and aggregates.")
 SEARCH_LEGEND = (
     "Same hits as the full result, each repetition written once. An id starting with ~ is id_prefix followed by the "
     "rest. A hit's id is its record#evidence/i unless given; sources: each source once, with the year its hits carry; "
@@ -206,6 +207,8 @@ def pack_query(full: dict, offset: int = 0, page_size: int | None = None, doc: d
     offset = _whole("offset", offset, 0, 10**9)
     page_size = _whole("page_size", PAGE_SIZE if page_size is None else page_size, 1, MAX_PAGE_SIZE)
     page_chars = _whole("page_chars", PAGE_CHARS if page_chars is None else page_chars, 1000, 10**8)
+    if full.get("result_kind") == "groups":
+        return _pack_groups(full, offset, page_size)
     rows = full.get("rows") or []
     items = [it for r in rows for it in (r.get("evidence") or [])]
     moved = _constant_source_fields(items, list(_SOURCE_FIELDS))
@@ -351,6 +354,33 @@ def pack_query(full: dict, offset: int = 0, page_size: int | None = None, doc: d
             **_shorten(out, prefix)}
 
 
+def _pack_groups(full: dict, offset: int, page_size: int) -> dict:
+    """The model view of a grouped result: a page of its groups from ``offset`` (at most ``page_size``), the counts of
+    groups matched (before the plan's limit), returned and on the page, and of the rows grouped; nothing else is cut."""
+    groups = full.get("groups") or []
+    page = groups[offset: offset + page_size]
+    matched = full.get("group_count", len(groups))
+    counts = {"groups_matched": matched, "groups_returned": len(groups), "rows_grouped": full.get("grouped_rows"),
+              **({"not_returned_by_limit": matched - len(groups),
+                  "how_to_reach_them": f"the plan's limit kept {len(groups)} of {matched} groups: run the plan again "
+                                       f"with a larger limit (e.g. {matched}) and page through"}
+                 if isinstance(matched, int) and matched > len(groups) else {})}
+    end = offset + len(page)
+    pg = {"offset": offset, "groups": len(page), "of": len(groups),
+          "next": {"offset": end, "page_size": page_size} if end < len(groups) else None}
+    if pg["next"]:
+        pg["how"] = "call scale_query again with the same plan, path and view model, and the arguments in next"
+    out = {}
+    for k, v in full.items():
+        if k == "groups":
+            out.update(counts=counts, page=pg, groups=page)
+        elif k != "rows":
+            out[k] = v
+    prefix = choose_prefix(full, full.get("graph_id"))
+    return {"view": {"name": NAME, "of": "query", "version": VERSION, "legend": QUERY_LEGEND}, "id_prefix": prefix,
+            **_shorten(out, prefix)}
+
+
 def _expand_query(v: dict) -> dict:
     ev = v.get("evidence") or {}
     srcs = v.get("sources") or {}
@@ -398,6 +428,8 @@ def _expand_query(v: dict) -> dict:
     out = {k: x for k, x in v.items() if k not in _VIEW_KEYS}
     if "rows" in v:
         out["rows"] = rows
+    elif v.get("result_kind") == "groups":         # a grouped result has no rows; its groups are as given
+        out["rows"] = []
     if isinstance(v.get("excluded"), list):
         fs = v.get("filters") or {}
         out["excluded"] = [{(k[:-4] if k[:-4] in _FILTER_KEYS and k.endswith("_ref") else k):
@@ -485,3 +517,68 @@ def expand(view: dict) -> dict:
     if meta.get("of") == "search":
         return _expand_search(v)
     raise ScaleError(f"a model view of {meta.get('of')!r}: expected query or search")
+
+
+SUMMARY_ROWS = 5
+SUMMARY_LEGEND = (
+    "A short read of a query result, to decide what to read next: its status and size (returned: matched and "
+    "returned), the distinct records each variable bound, the rows each stage kept, what was left out by reason, the "
+    "first limitations, and the first rows (bound records and returned values, no evidence) or groups. Ids starting "
+    "with ~ are id_prefix followed by the rest. It is not the answer: fetch the rows you cite with view model (more).")
+
+
+def _brief(v, n: int = 120):
+    """A returned value as the summary shows it: a value object as reported (or its number and unit), text cut."""
+    if isinstance(v, dict) and ("value" in v or "lower" in v or "status" in v):
+        if v.get("status") not in (None, "present"):
+            v = f"({v['status']})"
+        elif isinstance(v.get("as_reported"), str):
+            v = v["as_reported"]
+        else:
+            num = v.get("value") if v.get("value") is not None else f"{v.get('lower')}-{v.get('upper')}"
+            v = f"{num} {v.get('unit') or ''}".strip()
+    if isinstance(v, (dict, list)):
+        v = json.dumps(v, ensure_ascii=False, default=str)
+    s = "" if v is None else str(v)
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def pack_summary(full: dict, rows: int = SUMMARY_ROWS) -> dict:
+    """The summary view of a query result (``scale_query``'s ``view: summary``): what the result holds, in a few
+    hundred tokens, never its evidence; the first ``rows`` rows or groups as examples."""
+    if "error" in full:
+        return full
+    cov = full.get("coverage") or {}
+    distinct: dict = {}
+    for r in full.get("rows") or []:
+        for var, b in (r.get("bound") or {}).items():
+            if b is not None:
+                distinct.setdefault(var, set()).add(json.dumps(b, sort_keys=True, default=str))
+    stages = []
+    for st in cov.get("steps") or []:
+        name = st.get("as") or st.get("label") or st.get("edge") or ""
+        stages.append({"stage": f"{st['kind']} {name}".strip(), "in": st.get("rows_in"), "out": st.get("rows_out"),
+                       **({"undecided": st.get("absence_undecided") or st.get("rows_not_evaluated")}
+                          if st.get("absence_undecided") or st.get("rows_not_evaluated") else {})})
+    ex = (cov.get("excluded") or {}).get("by_reason") or {}
+    out = {"status": full.get("status"), "result_kind": full.get("result_kind"), "returned": full.get("returned"),
+           "access": (full.get("access") or {}).get("level"),
+           "distinct": {k: len(v) for k, v in distinct.items()},
+           "stages": stages,
+           **({"left_out": {"total": (cov.get("excluded") or {}).get("total"),
+                            "by_reason": dict(sorted(ex.items(), key=lambda kv: -kv[1])[:6])}} if ex else {}),
+           "limitations": [(x if len(x) <= 220 else x[:219] + "…") for x in (full.get("limitations") or [])[:4]],
+           **({"limitations_more": len(full["limitations"]) - 4} if len(full.get("limitations") or []) > 4 else {})}
+    if full.get("result_kind") == "groups":
+        out["groups"] = [{k: (_brief(v) if k not in ("key", "names") else v) for k, v in g.items()}
+                         for g in (full.get("groups") or [])[:rows]]
+    else:
+        out["rows"] = [{"bound": r.get("bound"), "values": {k: _brief(v) for k, v in (r.get("values") or {}).items()},
+                        **({"paths": r["paths"]} if r.get("paths") else {})}
+                       for r in (full.get("rows") or [])[:rows]]
+    n = (full.get("returned") or {}).get("returned", len(full.get("rows") or []))
+    out["more"] = ({"view": "model", "offset": 0, "note": f"the {n} {full.get('result_kind') or 'rows'} with their evidence, "
+                    "in pages"} if n > rows else None)
+    prefix = choose_prefix(full, full.get("graph_id"))
+    return {"view": {"name": "summary", "of": "query", "version": VERSION, "legend": SUMMARY_LEGEND},
+            "id_prefix": prefix, **_shorten(out, prefix)}

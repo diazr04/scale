@@ -42,10 +42,12 @@
       "props": {
         "name": "The chemical reaction of carbon monoxide and hydrogen after collision with electrons",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1928 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 16 pages text_layer. Text not redistributed.",
         "doi": "10.1098/rspa.1928.0155",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1928",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

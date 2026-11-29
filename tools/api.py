@@ -153,6 +153,109 @@ TOOLS: list[dict] = [
             "title": {"type": "string", "description": "The bundle's title, at most 40 characters (default: the graph's)."}}},
     },
     {
+        "name": "scale_ground",
+        "description": "Find what a name stands for in a document before writing a plan: candidate records (rule: id, "
+                       "formula as printed with its case, CO is not Co; name; alias such as zinc oxide for ZnO; words; "
+                       "or, with element, every record whose formula holds the element or whose name names it), the most "
+                       "linked first within a rule, each with its label, formula and link types; ambiguous says that "
+                       "several records match equally (different records: choose by their links, or ask; never merge "
+                       "them); and the schema concepts the words name (labels with the labels they include, edge types, "
+                       "vocabulary values) with how often the document uses each. Writes nothing.",
+        "input_schema": {"type": "object", "required": ["mention"], "properties": {**_DOC,
+            "mention": {"type": "string", "description": "A name, a formula or an id, e.g. zinc oxide, Cr2O3, M. R. Fenske."},
+            "label": {"type": "string", "description": "Only records of this label and the labels that are it."},
+            "element": {"type": "boolean", "description": "The mention is an element: records holding it in any form."},
+            "limit": {"type": "integer", "minimum": 1, "default": 20}}},
+    },
+    {
+        "name": "scale_profile",
+        "description": "What a set of records holds, before saying something is not recorded: every property in use "
+                       "on the records of a label, the links of an edge type, or the records a plan's variable binds "
+                       "(plan and var), each with how many fill it, the statuses and units of its values, their sub-fields "
+                       "(basis, note, as_reported) and a few examples; the evidence they carry (quoted or withheld, never "
+                       "the quotes); the links of records. Writes nothing.",
+        "input_schema": {"type": "object", "properties": {**_DOC,
+            "label": {"type": "string"}, "edge": {"type": "string"}, "plan": {"type": "object"},
+            "var": {"type": "string", "description": "With plan: the variable whose records to profile."},
+            "domain": {"type": "string"}}},
+    },
+    {
+        "name": "scale_explain",
+        "description": "Diagnose a query plan on a document before reading its answer: what each step can reach there "
+                       "(a link the graph never makes from that label, with the labels it does reach, a parent label "
+                       "covering them, a reversed direction or a two-step route the graph uses), a typo in a label, edge "
+                       "or property, a vocabulary value the schema does not hold, a unit no value is in (and the units in "
+                       "use), an id the graph does not have, keys the engine does not read; and the rows each stage kept "
+                       "when it runs. Suggestions are never applied: changing the question is a decision. Writes nothing.",
+        "input_schema": {"type": "object", "required": ["plan"], "properties": {**_DOC,
+            "plan": {"type": "object", "description": "The query plan, as scale_query takes it."},
+            "domain": {"type": "string"}}},
+    },
+    {
+        "name": "scale_retrieve",
+        "description": "Find the records an answer is about by several routes at once and reconcile them by code (a route with "
+                       "checks: <route> is an alternative path to the same records, a recall check): each "
+                       "route a query plan (with key, the variable whose records it finds) or an evidence search (with "
+                       "label, the records its hits cite); combine unites, intersects or subtracts the routes' records "
+                       "({union|intersection: [names]}, {difference: [a, b]}; default the union). Returns each record with "
+                       "the routes that found it and the evidence its rows cite, the records only one route found (read "
+                       "them: a recall check), each route's status and size, and completeness: whether the answer may be "
+                       "read as exhaustive for these routes, why not, and the wording an absence takes ('not found by "
+                       "these routes' unless it is). intent (answer_kind, grain, completeness, entities, requirements) is "
+                       "checked against the routes. Never merges records by similar names; values stay with their rows.",
+        "input_schema": {"type": "object", "required": ["routes"], "properties": {**_DOC,
+            "routes": {"type": "array", "items": {"type": "object"},
+                       "description": "[{name, plan, key}] or [{name, search: {query, k, mode, published_before}, label}]."},
+            "combine": {"description": "A route name, or {union: [...]}, {intersection: [...]}, {difference: [a, b]}."},
+            "intent": {"type": "object", "description": "answer_kind (lookup, list, count, ranking, comparison, path, "
+                       "explanation, absence), grain (record, result_entry, source, independent_work, ordered_pair, "
+                       "unordered_pair, group), completeness (exact_lookup, exhaustive, discovery), entities, requirements."},
+            "offset": {"type": "integer", "minimum": 0, "default": 0},
+            "page_size": {"type": "integer", "minimum": 1, "maximum": 5000, "default": 500},
+            "domain": {"type": "string"}}},
+    },
+    {
+        "name": "scale_check_answer",
+        "description": "Check an answer's typed claims against a document before giving it: value {record (or "
+                       "record#entry), path, value: {value|lower|upper|unit|bound|status}, cite}, relation {from, edge, "
+                       "to, cite}, count {value, plan (and var) or retrieve}, absence {wording: none|not_found, retrieve}, "
+                       "interpretation {record (a Claim or Hypothesis), status, attributed_to, cite}, own {text, note} (your own "
+                       "computation, a conversion or a sum: labelled, never checked); any claim may carry says, the answer's sentence it "
+                       "backs; with answer, the numbers, cited records and sentences saying the graph lacks something that "
+                       "no claim backs are listed; cite is "
+                       "[{source, locator, quote}]. A verdict per claim (pass, fail, unverifiable) with its reasons: the "
+                       "record exists, the value is as reported, the link is there, the count recomputes, an absence's "
+                       "wording matches its retrieval's completeness, each citation is that record's (or that entry's) "
+                       "evidence and a quote is in it. Structural checks, never a proof that the sentence is right.",
+        "input_schema": {"type": "object", "required": ["claims"], "properties": {**_DOC,
+            "claims": {"type": "array", "items": {"type": "object"}},
+            "answer": {"type": "string", "description": "The answer's text: the numbers and record ids it states that no "
+                       "claim backs are listed (coverage)."}, "domain": {"type": "string"}}},
+    },
+    {
+        "name": "scale_render_answer",
+        "description": "Write the answer from its typed claims, so each fact is written once: lead (your one to three "
+                       "sentences) then the values as one table with citations, relations and counts, the authors' "
+                       "readings, what is missing (in each absence's wording) and your own computations, and a Limits "
+                       "line; a claim's says is its sentence. Ids in full. cite: auto "
+                       "cites a claim's own record evidence (no locator copied by hand). It checks the answer too, as "
+                       "scale_check_answer would: returns markdown and check (summary, the failing claims' reasons, and "
+                       "the numbers, records and absences in your lead and limits that no claim backs); fix what check "
+                       "lists and render again. This is the way to write the final answer.",
+        "input_schema": {"type": "object", "required": ["claims", "lead"], "properties": {**_DOC,
+            "claims": {"type": "array", "items": {"type": "object"}}, "lead": {"type": "string"},
+            "limits": {"type": "string"}, "domain": {"type": "string"}}},
+    },
+    {
+        "name": "scale_pattern",
+        "description": "The library of reusable query patterns (no name), or one compiled to an ordinary query plan with "
+                       "params: tests_with_components (all_of, any_of, none_of species), distinct_count, reachable, "
+                       "on_loop, without (records with no link of a type), claims_about. Read and adapt the plan, then "
+                       "run it with scale_query or as a route of scale_retrieve. Writes nothing.",
+        "input_schema": {"type": "object", "properties": {
+            "name": {"type": "string"}, "params": {"type": "object"}}},
+    },
+    {
         "name": "scale_query",
         "description": "Run a scale-catal query plan (match, steps, where, return, evidence, order_by, limit) over a "
                        "document. Returns rows with the values as reported and their evidence (each item with its "
@@ -161,7 +264,8 @@ TOOLS: list[dict] = [
                        "reason, the values compared, whether the plan narrows nothing) and the kind of answer: answered, "
                        "no_matching_record, missing_context or schema_gap. A numeric filter (eq, ne and in with numbers too) "
                        "states its unit and compares only values in that unit (spelled the same, case included: mPa is "
-                       "not MPa) and on the basis it states; nothing is converted. 'not stated' is no unit (the "
+                       "not MPa) and on the basis it states; nothing is converted unless the filter says convert: true "
+                       "(temperature, absolute pressure and time, exactly). 'not stated' is no unit (the "
                        "placeholder for a number printed without one): never filter in it. With comparison: scientific, "
                        "values are also compared and ranked only within one context of their quantity contract (a "
                        "potential's reference scale, a current density's normalization, a pressure's convention, a flow's "
@@ -169,7 +273,14 @@ TOOLS: list[dict] = [
                        "stated is left out as missing_context. A step {from, entries, kind, as} binds one value entry "
                        "per row (result_values, a per-product list, a map or a scalar) and {from, field, to, as} follows "
                        "its target, variable or produced_by: every filter, returned value and evidence item on it is "
-                       "that one result's. Absences are answers; never fill them with typical values. With graphs (several "
+                       "that one result's. A plan also reasons across records in one query: a step whose as names a bound variable "
+                       "is a join; {var, op: same|differs, other} compares two records; edge may list alternatives and "
+                       "direction be both; hops: {min, max} follows a chain of links of any length (paths say how); "
+                       "{from, exists|absent: [steps] or {any: [[steps], [steps]]}} keeps rows by a sub-pattern or one of its "
+                       "alternatives (an absence it cannot decide is left "
+                       "out as absence_undecided); group_by with aggregate (count, count_distinct, collect, min, max) and "
+                       "having returns groups instead of rows (limit_ties: true keeps the groups tied at the limit); {var, op: before, "
+                       "other} lists each unordered pair once. view summary gives a short read first (status, sizes, stages, what was left out, the first rows, no evidence) to decide what to read in full. Absences are answers; never fill them with typical values. With graphs (several "
                      "documents, each with an alias), the plan runs on each graph on its own under the schema it pins, "
                      "nothing merged: every row says its graph and digest, a record is (alias, id), rows of different "
                      "graphs join only through an evidenced identity_map (the plan's join steps), one id with two "
@@ -188,7 +299,10 @@ TOOLS: list[dict] = [
             "identity_map": {"description": "With graphs: the evidenced identity map of shared reference records (an "
                                             "object, or a file path).", "type": ["object", "string"]},
             "format": {"type": "string", "enum": ["json", "markdown"], "description": "markdown adds a readable rendering."},
-            **_VIEW,
+            "view": {"type": "string", "enum": ["full", "model", "summary"], "default": "full",
+                     "description": "summary: a short read first (status, sizes, distinct records, stages, left out by "
+                                    "reason, first limitations, the first rows or groups, no evidence); model: the "
+                                    "whole result, its repetition written once, in pages; full: everything."},
             "offset": {"type": "integer", "minimum": 0, "default": 0,
                        "description": "With view model: the first row of the page (page.next gives the next one's)."},
             "page_size": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100,
@@ -961,7 +1075,8 @@ class ScaleToolkit:
                      format: str = "json", view: str = "full", offset: int = 0, page_size: int | None = None,
                      page_chars: int | None = None, graphs: list | None = None, identity_map: Any = None) -> dict:
         from . import pgraph_query
-        _check_view(view)
+        if view != "summary":
+            _check_view(view)
         if isinstance(plan, str):                     # a plan sent as JSON text
             try:
                 plan = json.loads(plan)
@@ -973,8 +1088,8 @@ class ScaleToolkit:
             from . import federation
             if document is not None or path:
                 raise ScaleError("give graphs, or a document or path, not both")
-            if view == "model":
-                raise ScaleError("view model is not available for a query across graphs yet: omit view (the full "
+            if view in ("model", "summary"):
+                raise ScaleError(f"view {view} is not available for a query across graphs yet: omit view (the full "
                                  "result is returned)")
             res = federation.run(self._members(graphs, domain), plan, self._identity_map(identity_map))
             if format == "markdown":
@@ -983,6 +1098,9 @@ class ScaleToolkit:
         if identity_map is not None:
             raise ScaleError("identity_map identifies records across graphs: give graphs")
         res, doc = self._run_query(plan, document, path, domain)
+        if view == "summary":                         # a short read first: what the result holds, no evidence
+            from .modelview import pack_summary
+            return pack_summary(res)
         if view == "model":
             from .modelview import expand, pack_query
             out = pack_query(res, offset, page_size, doc, page_chars)
@@ -1007,6 +1125,81 @@ class ScaleToolkit:
             doc = self._doc(document, path)
             res = pgraph_query.run(doc, self._doc_spec(doc, domain), plan, self._index(path, doc) if plan.get("text") else None)
         return res, doc
+
+    def _scale_retrieve(self, routes: list, document: dict | None = None, path: str | None = None, combine: Any = None,
+                        intent: dict | None = None, domain: str | None = None, offset: int = 0, page_size: int = 500) -> dict:
+        from . import answering
+        if document is not None and path:          # one snapshot: every route, search included, reads the same one
+            raise ScaleError("give a document or a path, not both")
+        doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
+        search = (lambda q, k, mode, before: self._scale_search(q, path, k=k, mode=mode, published_before=before)) \
+            if path else None
+        needs_index = any(isinstance(r, dict) and isinstance(r.get("plan"), dict) and r["plan"].get("text") for r in routes or [])
+        return answering.retrieve(doc, self._doc_spec(doc, domain), routes, combine, intent, search,
+                                  self._index(path, doc) if needs_index and path else None, offset=offset,
+                                  page_size=page_size)
+
+    def _scale_check_answer(self, claims: list, document: dict | None = None, path: str | None = None,
+                            domain: str | None = None, answer: str | None = None) -> dict:
+        from . import answering
+        if document is not None and path:
+            raise ScaleError("give a document or a path, not both")
+        doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
+        search = (lambda q, k, mode, before: self._scale_search(q, path, k=k, mode=mode, published_before=before)) \
+            if path else None
+        return answering.check_answer(doc, self._doc_spec(doc, domain), claims, search,
+                                      evidence_index=self._index(path, doc) if path else None, answer=answer)
+
+    def _scale_render_answer(self, claims: list, lead: str, document: dict | None = None, path: str | None = None,
+                             limits: str | None = None, domain: str | None = None) -> dict:
+        from . import answering
+        if document is not None and path:
+            raise ScaleError("give a document or a path, not both")
+        doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
+        search = (lambda q, k, mode, before: self._scale_search(q, path, k=k, mode=mode, published_before=before)) \
+            if path else None
+        return answering.render_answer(doc, claims, lead, limits, spec=self._doc_spec(doc, domain), search=search,
+                                       evidence_index=self._index(path, doc) if path else None)
+
+    def _scale_pattern(self, name: str | None = None, params: dict | None = None) -> dict:
+        from . import answering
+        return answering.pattern(name, params)
+
+    def _scale_ground(self, mention: str, document: dict | None = None, path: str | None = None,
+                      label: str | None = None, element: bool = False, limit: int = 20, domain: str | None = None) -> dict:
+        from . import grounding
+        if document is not None and path:
+            raise ScaleError("give a document or a path, not both")
+        doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
+        return grounding.ground(doc, self._doc_spec(doc, domain), mention, label, bool(element), limit)
+
+    def _scale_profile(self, document: dict | None = None, path: str | None = None, label: str | None = None,
+                       edge: str | None = None, plan: dict | None = None, var: str | None = None,
+                       domain: str | None = None) -> dict:
+        from . import grounding, pgraph_query
+        if document is not None and path:
+            raise ScaleError("give a document or a path, not both")
+        doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
+        spec = self._doc_spec(doc, domain)
+        ids = None
+        if plan is not None:
+            if not var:
+                raise ScaleError("profile a plan's records by naming the variable (var)")
+            res = pgraph_query.run(doc, spec, {**plan, "limit": plan.get("limit", 100000)},
+                                   self._index(path, doc) if plan.get("text") and path else None)
+            ids = [b["record"] if isinstance(b, dict) else b for r in res.get("rows") or []
+                   for b in [(r.get("bound") or {}).get(var)] if b] or \
+                  [g["key"].get(var) for g in res.get("groups") or [] if isinstance(g["key"].get(var), str)]
+        return grounding.profile(doc, spec, label, edge, ids)
+
+    def _scale_explain(self, plan: dict, document: dict | None = None, path: str | None = None,
+                       domain: str | None = None) -> dict:
+        from . import grounding
+        if document is not None and path:
+            raise ScaleError("give a document or a path, not both")
+        doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
+        ix = self._index(path, doc) if isinstance(plan, dict) and plan.get("text") and path else None
+        return grounding.explain(doc, self._doc_spec(doc, domain), plan, evidence_index=ix)
 
     def _scale_stats(self, document: dict | None = None, path: str | None = None, labels: list[str] | None = None,
                      properties: list[str] | None = None) -> dict:
@@ -1099,9 +1292,14 @@ class ScaleToolkit:
         """The evidence index beside ``path``, refused unless it is ``doc``'s, or built in memory from ``doc`` when none is
         saved there or the document came inline (:func:`passages.index_for`); kept with a loaded document (``hit``)
         while the saved index files are unchanged."""
-        from .passages import Index, evidence_items, graph_sha256, index_for
+        from .passages import Index, KeywordIndex, evidence_items, graph_sha256, index_for
         if not path:
-            return Index.build(evidence_items(doc), graph_sha256=graph_sha256(doc))
+            try:
+                return Index.build(evidence_items(doc), graph_sha256=graph_sha256(doc))
+            except ScaleError as e:
+                if "numpy" not in str(e):
+                    raise
+                return KeywordIndex(evidence_items(doc), graph_sha256(doc))
         p = self._path(path)
         stem = p.with_name(p.name.removesuffix(".json").removesuffix(".graph") + ".evidence")
         if hit is None:
@@ -1145,7 +1343,10 @@ class ScaleToolkit:
         for h in hits:
             h["source_year"] = years.get(h.get("source"))
         # the hits are the document's verbatim quotes: they go only where the whole document may go (scale_query's access)
-        res = {"query": query, "mode": mode, "embedder": ix.embedder_id, "hits": hits,
+        res = {"query": query, "mode": "keyword" if getattr(ix, "keyword_only", False) else mode,
+               **({"note": f"numpy is not installed: a keyword search ran in place of {mode}"}
+                  if getattr(ix, "keyword_only", False) and mode != "keyword" else {}),
+               "embedder": ix.embedder_id, "hits": hits,
                "access": document_access(doc, pgraph.embargo_today())}
         if view == "model":
             from .modelview import pack_search

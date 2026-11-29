@@ -6,12 +6,14 @@
       "props": {
         "name": "Catalyst for synthetic methanol production",
         "kind": "patent",
+        "date_basis": "granted",
         "description": "Published 1926-12-07 (grant date printed on the patent (agrees with the USPTO issue-year table)); in scope: before the 1966-01-01 cutoff. Text: 3 pages ocr (tesseract 5.5.3 (eng, 300 dpi, 2 columns)). Text not redistributed.",
         "identifiers": {
           "patent": "US1609593A"
         },
         "licence": "US patent; not subject to copyright",
         "origin": "curated",
+        "published_on": "1926-12-07",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

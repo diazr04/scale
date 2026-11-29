@@ -454,10 +454,12 @@
       "props": {
         "name": "Recent researches on methanol‐type catalysts",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1931 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 1 pages ocr, 1 pages text_layer (tesseract 5.5.3 (eng, 300 dpi, 1 column)). Text not redistributed.",
         "doi": "10.1002/jctb.5000501602",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1931",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

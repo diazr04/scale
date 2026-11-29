@@ -153,6 +153,112 @@ def cmd_graph_stats(args):
     _emit(pgraph.stats(doc, args.label, args.property), args)
 
 
+def cmd_graph_ground(args):
+    from . import grounding
+    doc = load_doc(args.file)
+    _emit(grounding.ground(doc, _graph_spec(args, doc), args.mention, args.label, args.element, args.limit), args)
+
+
+def cmd_graph_profile(args):
+    from . import grounding, pgraph_query
+    doc = load_doc(args.file)
+    spec = _graph_spec(args, doc)
+    ids = None
+    if args.plan:
+        if not args.var:
+            raise ScaleError("--plan profiles the records of a variable: give --var")
+        res = pgraph_query.run(doc, spec, {**load_doc(args.plan), "limit": 100000})
+        ids = [b["record"] if isinstance(b, dict) else b for r in res.get("rows") or []
+               for b in [(r.get("bound") or {}).get(args.var)] if b] or \
+              [g["key"].get(args.var) for g in res.get("groups") or [] if isinstance(g["key"].get(args.var), str)]
+    _emit(grounding.profile(doc, spec, args.label, args.edge, ids), args)
+
+
+def cmd_graph_explain(args):
+    from . import grounding
+    doc = load_doc(args.file)
+    from .passages import index_for
+    plan = load_doc(args.plan)
+    ix = index_for(_index_stem(args.file, None), doc) if isinstance(plan, dict) and plan.get("text") else None
+    res = grounding.explain(doc, _graph_spec(args, doc), plan, evidence_index=ix)
+    _emit(res, args)
+    return 0 if res["ok"] else 1
+
+
+def _search_adapter(args, doc):
+    """(an index of ``doc`` built on first use, a search function as scale_search gives it) for retrieval and checks."""
+    from .passages import index_for, search_quotes
+    held = {}
+
+    def index():
+        if "ix" not in held:
+            held["ix"] = index_for(_index_stem(args.file, None), doc)
+        return held["ix"]
+
+    def search(q, k, mode, before):
+        years = {n["id"]: n["props"].get("year") for n in doc["nodes"] if n["label"] == "Source"}
+        y = int(str(before)[:4]) if before else None
+        where = (lambda it: years.get(it.get("source")) is not None and years[it["source"]] < y) if y else None
+        return {"hits": search_quotes(index(), q, k=k, mode=mode, where=where)}
+    return index, search
+
+
+def cmd_graph_retrieve(args):
+    from . import answering
+    doc = load_doc(args.file)
+    req = load_doc(args.request)
+    index, search = _search_adapter(args, doc)
+    needs = any(isinstance(r.get("plan"), dict) and r["plan"].get("text") for r in req.get("routes") or [] if isinstance(r, dict))
+    _emit(answering.retrieve(doc, _graph_spec(args, doc), req.get("routes"), req.get("combine"), req.get("intent"),
+                             search, index() if needs else None), args)
+
+
+def cmd_graph_check_answer(args):
+    from . import answering
+    doc = load_doc(args.file)
+    index, search = _search_adapter(args, doc)
+    claims = load_doc(args.claims)
+    needs = "text" in __import__("json").dumps(claims)
+    answer = Path(args.answer).read_text() if args.answer else None
+    res = answering.check_answer(doc, _graph_spec(args, doc), claims, search, evidence_index=index() if needs else None,
+                                 answer=answer)
+    _emit(res, args)
+    return 0 if not res["summary"]["fail"] else 1
+
+
+def cmd_graph_render_answer(args):
+    from . import answering
+    doc = load_doc(args.file)
+    index, search = _search_adapter(args, doc)
+    claims = load_doc(args.claims)
+    needs = "text" in json.dumps(claims)
+    res = answering.render_answer(doc, claims, args.lead, args.limits, spec=_graph_spec(args, doc), search=search,
+                                  evidence_index=index() if needs else None)
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(res["markdown"], encoding="utf-8")
+        print(f"wrote {args.out}", file=sys.stderr)
+    else:
+        print(res["markdown"], end="")
+    chk = res["check"]
+    if chk["passes"] and not chk["unverifiable"]:
+        print(f"check: passes ({chk['summary']['pass']} claims pass, {chk['summary']['own']} own)", file=sys.stderr)
+        return 0
+    if chk["passes"]:               # nothing failed, but some claims cannot be checked: said, with why
+        print(f"check: passes, but {chk['unverifiable']} claims are unverifiable (say so in the answer's Limits)\n"
+              + json.dumps(chk["failures"], indent=1, ensure_ascii=False), file=sys.stderr)
+        return 0
+    print("check: fix these, then render again\n" + json.dumps({k: v for k, v in chk.items() if k not in ("passes", "unverifiable") and v},
+                                                               indent=1, ensure_ascii=False), file=sys.stderr)
+    return 1
+
+
+def cmd_graph_pattern(args):
+    import json as _json
+    from . import answering
+    _emit(answering.pattern(args.name, _json.loads(args.params) if args.params else None), args)
+
+
 def _viewer_doc(args, doc=None):
     from . import pgraph
     doc = load_doc(args.file) if doc is None else doc
@@ -675,6 +781,8 @@ def cmd_graph_query(args):
         from . import federation
         if args.plan is not None or args.index:
             raise ScaleError("with --graph, give only the plan (each graph's index is the one beside it)")
+        if args.format in ("summary", "model"):
+            raise ScaleError(f"--format {args.format} reads one graph's result: a query across graphs gives json or markdown")
         res = federation.run(_federated_members(args), load_doc(args.file),
                              federation.load_identity_map(args.identity_map) if args.identity_map else None)
         _emit(res, args, federation.render_markdown(res))
@@ -690,8 +798,24 @@ def cmd_graph_query(args):
     if plan.get("text"):
         ix = index_for(_index_stem(args.file, args.index), doc)    # only an index of this document, else built from it
     res = pgraph_query.run(doc, spec, plan, ix)
+    ok = 0 if res["status"] in ("answered", "no_matching_record", "missing_context", "schema_gap") else 1
+    fmt = args.format or "summary"
+    if fmt == "summary":            # the default: a short read first (what the result holds, no evidence)
+        from .modelview import pack_summary
+        out = pack_summary(res)
+        if out.get("more"):
+            out["more"] = {"next": "--format model (pages with evidence, --offset N) or --format json (all of it)",
+                           "note": out["more"].get("note")}
+        args.format = "json"
+        _emit(out, args)
+        return ok
+    if fmt == "model":              # pages of the rows with their evidence, each quote and source once
+        from .modelview import pack_query
+        args.format = "json"
+        _emit(pack_query(res, args.offset or 0, args.page_size, doc), args)
+        return ok
     _emit(res, args, pgraph_query.render_markdown(res))
-    return 0 if res["status"] in ("answered", "no_matching_record", "missing_context", "schema_gap") else 1
+    return ok
 
 
 def cmd_graph_plot_data(args):
@@ -1555,6 +1679,38 @@ def build_parser() -> argparse.ArgumentParser:
                     "only (repeatable)")
     sp.add_argument("--property", action="append", help="keep properties and units of this property only (repeatable)")
     out_opts(sp)
+    sp = add("ground", cmd_graph_ground, "find the records and schema concepts a name stands for (candidates with the "
+             "rule that matched each and their links; ambiguity said, never resolved)", gr)
+    sp.add_argument("file"); sp.add_argument("mention", help="a name, a formula (its case read: CO is not Co) or an id")
+    sp.add_argument("--label", help="only records of this label and the labels that are it")
+    sp.add_argument("--element", action="store_true", help="the mention is an element: every record whose formula holds "
+                    "it, or whose name names it (chromium in any compound)")
+    sp.add_argument("--limit", type=int, default=20); sp.add_argument("--spec"); out_opts(sp)
+    sp = add("retrieve", cmd_graph_retrieve, "find the records an answer is about by several routes (plans and evidence "
+             "searches) and reconcile them by code: what each route found, what only one found, and whether the answer "
+             "may be read as complete", gr)
+    sp.add_argument("file"); sp.add_argument("request", help="a YAML or JSON file: {routes, combine, intent}")
+    sp.add_argument("--spec"); out_opts(sp)
+    sp = add("check-answer", cmd_graph_check_answer, "check an answer's typed claims (values, relations, counts, absences, "
+             "interpretations, each cited) against a graph: structural checks, never a proof of a sentence", gr)
+    sp.add_argument("file"); sp.add_argument("claims", help="a JSON or YAML list of claims"); sp.add_argument("--spec")
+    sp.add_argument("--answer", help="the answer's text (Markdown): the numbers and record ids it states that no claim "
+                    "backs are listed")
+    out_opts(sp)
+    sp = add("render-answer", cmd_graph_render_answer, "write an answer from its typed claims (each fact once: a values "
+             "table with citations, relations, counts, the authors' readings, what is missing, own computations)", gr)
+    sp.add_argument("file"); sp.add_argument("claims"); sp.add_argument("--lead", required=True)
+    sp.add_argument("--limits"); sp.add_argument("--spec")
+    sp.add_argument("--out", help="write the answer here (the check is printed either way)")
+    sp = add("pattern", cmd_graph_pattern, "list the reusable query patterns, or compile one to a plan", gr)
+    sp.add_argument("name", nargs="?"); sp.add_argument("--params", help="the pattern's parameters as JSON"); out_opts(sp)
+    sp = add("profile", cmd_graph_profile, "what a set of records holds: every property in use, how many fill it, its "
+             "statuses, units, sub-fields and examples, the evidence and links (a label, an edge type, or a plan's variable)", gr)
+    sp.add_argument("file"); sp.add_argument("--label"); sp.add_argument("--edge")
+    sp.add_argument("--plan"); sp.add_argument("--var"); sp.add_argument("--spec"); out_opts(sp)
+    sp = add("explain", cmd_graph_explain, "diagnose a query plan on a graph: what each step can reach, units and values "
+             "in use, ids, typos, with suggested repairs (never applied), and the rows each stage kept", gr)
+    sp.add_argument("file"); sp.add_argument("plan"); sp.add_argument("--spec"); out_opts(sp)
     def viewer_opts(sp):
         sp.add_argument("--as", dest="viewer", action="append", metavar="ID",
                         help="viewer: an institution, person or project id (repeatable)")
@@ -1657,7 +1813,10 @@ def build_parser() -> argparse.ArgumentParser:
              "--graph, over several graphs without merging them", gr)
     sp.add_argument("file", help="the graph (or, with --graph, the plan)"); sp.add_argument("plan", nargs="?")
     sp.add_argument("--index"); sp.add_argument("--spec")
-    federation_opts(sp); out_opts(sp, ("json", "markdown"))
+    federation_opts(sp); out_opts(sp, ("summary", "json", "markdown", "model"))
+    sp.set_defaults(format=None)    # one graph: the summary first; several (--graph): the full result
+    sp.add_argument("--offset", type=int, help="with --format model: the first row (or group) of the page")
+    sp.add_argument("--page-size", type=int, help="with --format model: rows (or groups) per page")
     sp = add("plot-data", cmd_graph_plot_data, "the data of a chart (docs/analyze.md): typed points as reported, by "
              "panel (never two units or contexts on one axis), with their records, evidence and what was left out; "
              "--suggest proposes charts", gr)

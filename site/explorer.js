@@ -11,7 +11,10 @@ import { addSource, labs, unsaved } from "./addsource.js";
 import { draw as drawChart, specFrom, choices, csvHeader, sha256Hex, digestCheck, splitFacets, targetOf, shown as shownValue } from "./analyze.js";
 const $ =(id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const md = (s) => DOMPurify.sanitize(marked.parse(String(s || "")));
+// a single ~ is literal: an id shortened with ~ (~us1681751a/...) or "~250 °C" is never a strikethrough (marked reads
+// ~a~ as one); ~~ and code spans are left as written
+const tildes = (s) => s.split(/(`+[^`]*`+)/).map((x, i) => (i % 2 ? x : x.replace(/(?<![~\\])~(?!~)/g, "\\~"))).join("");
+const md = (s) => DOMPurify.sanitize(marked.parse(tildes(String(s || ""))));
 const KIND_PALETTE = ["#5b8def", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6", "#06b6d4", "#f43f5e", "#84cc16", "#0ea5e9", "#d946ef", "#fbbf24", "#22c55e"];
 const EDGE_PALETTE = ["#7c3aed", "#0891b2", "#ea580c", "#16a34a", "#db2777", "#0284c7", "#ca8a04", "#9333ea", "#0d9488", "#dc2626", "#65a30d", "#2563eb"];
 const NODE_R_MIN = 7, NODE_R_MAX = 40, NODE_R_STEP = 3.3;   // a node's radius from its own links only
@@ -1818,6 +1821,41 @@ function markMatches() {
 }
 $("card-close").onclick = () => { $("card").hidden = true; S.match = null; markMatches(); };
 $("card-collapse").onclick = () => $("card").classList.toggle("collapsed");
+$("card-max").onclick = () => {
+  const on = $("card").classList.toggle("max");
+  $("card-max").setAttribute("aria-pressed", String(on));
+  $("card-max").title = on ? "Restore" : "Maximize";
+};
+// resize from the top-right corner; the size is remembered in this browser (a convenience: it works without storage)
+(function cardResize() {
+  const c = $("card"), grip = $("card-grip"), KEY = "gx-card-size";
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (s && s.w > 200 && s.h > 120) { c.style.width = s.w + "px"; c.style.height = s.h + "px"; c.classList.add("sized"); }
+  } catch { /* no storage: the default size */ }
+  grip.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    const box = c.getBoundingClientRect(), host = c.offsetParent.getBoundingClientRect();
+    const x0 = e.clientX, y0 = e.clientY, w0 = box.width, h0 = box.height;
+    const maxW = host.right - box.left - 16, maxH = box.bottom - host.top - 16;
+    grip.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      c.classList.add("sized");
+      c.style.width = Math.max(280, Math.min(maxW, w0 + ev.clientX - x0)) + "px";
+      c.style.height = Math.max(160, Math.min(maxH, h0 - (ev.clientY - y0))) + "px";
+    };
+    const up = () => {
+      grip.removeEventListener("pointermove", move);
+      try { localStorage.setItem(KEY, JSON.stringify({ w: c.offsetWidth, h: c.offsetHeight })); } catch { /* not kept */ }
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up, { once: true });
+  });
+  grip.addEventListener("dblclick", () => {        // back to the default size
+    c.style.width = c.style.height = ""; c.classList.remove("sized");
+    try { localStorage.removeItem(KEY); } catch { /* nothing kept */ }
+  });
+})();
 
 async function search(q) {
   if (G?.entry.windowed && bundle?.drawn) return searchBundle(q);
@@ -1913,14 +1951,34 @@ function answerCard(r, cost) {
 // the citation is in that record's evidence. It says "reference checks", never that the answer is verified.
 let idPrefix = "";                                        // the latest model view's id prefix, for a citation written with ~
 const ID_RE = /^((?:ex|scale|[a-z][a-z0-9-]*):[A-Za-z0-9_.\/#-]+|~[A-Za-z0-9_.\/#-]+)\s*(?:[,:]\s*(.+))?$/;
-function returnedIds(res, seen) {                         // every record id of this graph a tool result names
-  if (!G) return;
-  let text = typeof res === "string" ? res : JSON.stringify(res);
-  if (res && typeof res === "object" && res.id_prefix) {                 // a model view: ~ stands for its id prefix
-    idPrefix = res.id_prefix;
-    text = text.replace(/"~/g, `"${res.id_prefix}`).replace(/([\s:])~(?=[A-Za-z0-9])/g, `$1${res.id_prefix}`);
+function returnedIds(res, seen) {                         // the records a tool result returned as an answer's support
+  // only what a result returns counts: its rows (bound records, links, evidence owners), its groups' keys, a search's
+  // hits and a retrieval's records; a record named only in a plan, an exclusion or a grounding candidate does not
+  if (!G || !res || typeof res !== "object") return;
+  if (res.id_prefix) idPrefix = res.id_prefix;
+  const pre = res.id_prefix || "";
+  const add = (x) => {
+    if (x && typeof x === "object") x = x.record;
+    if (typeof x !== "string") return;
+    if (x.startsWith("~")) x = pre + x.slice(1);
+    x = x.split("#")[0];
+    if (G.byId.has(x)) seen.add(x);
+  };
+  for (const r of res.rows || []) {
+    for (const b of Object.values(r.bound || {})) add(b);
+    for (const l of r.links || []) add(l);
+    for (const e of r.evidence || []) add(e.record);
   }
-  for (const m of text.matchAll(/(?:ex|scale|[a-z][a-z0-9-]*):[A-Za-z0-9_.\/#-]+/g)) if (G.byId.has(m[0])) seen.add(m[0]);
+  for (const g of res.groups || []) {                    // group keys, and what aggregates return of records
+    for (const v of Object.values(g.key || {})) add(v);
+    for (const [k, v] of Object.entries(g)) {
+      if (k === "key" || k === "names") continue;
+      if (Array.isArray(v)) v.forEach(add);             // a collect: the group's records
+      else if (v && typeof v === "object" && v.record) add(v.record);   // a min or max: the record it comes from
+    }
+  }
+  for (const h of res.hits || []) { add(h.record); for (const a of h.also || []) add(a.record); }
+  for (const r of res.records || []) add(r.id);
 }
 // text as the quote check compares it: case, line-break hyphens ("poison- ing"), page marks (|) and spacing aside
 const squash = (t) => String(t || "").toLowerCase().replace(/\u00ad/g, "").replace(/(\w)-\s+(\w)/g, "$1$2")
@@ -2053,10 +2111,24 @@ const OWN_TOOLS = [
     input_schema: { type: "object", properties: { labels: { type: "array", items: { type: "string" } }, properties: { type: "array", items: { type: "string" } } }, required: [] } },
   { name: "search", description: "Search the graph's evidence by words and meaning (scale graph search); hits lead to the records that cite them, one hit per quote (the other records citing it in `also`). Formulas keep their case: CO is carbon monoxide, Co cobalt.",
     input_schema: { type: "object", properties: { query: { type: "string" }, k: { type: "integer" }, published_before: { type: "string" } }, required: ["query"] } },
+  { name: "ground", description: "What a name stands for in this graph (scale graph ground): candidate records with the rule that matched each (id, formula with its case: CO is not Co; name; alias; words; with element: true, every record holding the element in any compound), most linked first, ambiguous when several match equally (different records: choose by their links or ask, never merge), and the labels, edge types and vocabulary values the words name. Ground every name before writing a plan.",
+    input_schema: { type: "object", properties: { mention: { type: "string" }, label: { type: "string" }, element: { type: "boolean" }, limit: { type: "integer" } }, required: ["mention"] } },
+  { name: "profile", description: "What a set of records holds (scale graph profile): every property in use on a label's records, an edge type's links, or a plan's variable (plan, var), with how many fill it, statuses, units, sub-fields (basis, note) and examples, the evidence and links. Profile before saying something is not recorded.",
+    input_schema: { type: "object", properties: { label: { type: "string" }, edge: { type: "string" }, plan: { type: "object" }, var: { type: "string" } }, required: [] } },
+  { name: "explain", description: "Diagnose a plan on this graph before trusting an empty or small answer (scale graph explain): what each step reaches here, with the labels it does reach, a parent label, a reversed direction or a two-step route; typos; vocabulary values; units in use; missing ids; and the rows each stage kept. Suggestions are never applied.",
+    input_schema: { type: "object", properties: { plan: { type: "object" } }, required: ["plan"] } },
+  { name: "retrieve", description: "Find the records an answer is about by several routes at once, reconciled by code (scale graph retrieve): routes are plans ({name, plan, key: the variable whose records it finds}) or evidence searches ({name, search: {query, k}, label}); a route that is another path to the same records says checks: <route name> (its disagreements are reported); combine unites, intersects or subtracts them. Returns each record with the routes that found it, the records only one route found (read them), and completeness: whether an absence may be written as none or only as not found by these routes.",
+    input_schema: { type: "object", properties: { routes: { type: "array", items: { type: "object" } }, combine: {}, intent: { type: "object" } }, required: ["routes"] } },
+  { name: "pattern", description: "Reusable plan patterns (no name: the list), or one compiled to a plan with params: tests_with_components, distinct_count, reachable, on_loop, without, claims_about.",
+    input_schema: { type: "object", properties: { name: { type: "string" }, params: { type: "object" } }, required: [] } },
+  { name: "render_answer", description: "Write the answer from its typed claims so each fact is written once (scale graph render-answer): give your lead (one to three sentences), the claims and a limits line; it returns the cited Markdown (values table, relations, counts, the authors' readings, what is missing, own computations) and its check (failing claims, and numbers, records or absences in your lead and limits that no claim backs). cite: auto cites a claim's own record evidence. Fix what check lists and render again; give the rendered Markdown as your answer.",
+    input_schema: { type: "object", properties: { claims: { type: "array", items: { type: "object" } }, lead: { type: "string" }, limits: { type: "string" } }, required: ["claims", "lead"] } },
+  { name: "check_answer", description: "Check your answer's typed claims before you give it (scale graph check-answer): value {record or record#entry, path, value: {value|lower|upper|unit|bound|status}, cite}, relation {from, edge, to, cite}, count {value, plan and var, or retrieve}, absence {wording: none|not_found, retrieve}, interpretation {record, status, attributed_to, cite}; cite = [{source, locator, quote}]. Pass your answer's text as answer: every number and record id it states that no claim backs is listed, and every sentence saying the graph lacks something without a claim whose says quotes it; claim it, label it as your own computation (own {text, note}), or drop it. Fix or drop every claim that fails; say which are unverifiable (a withheld quote).",
+    input_schema: { type: "object", properties: { claims: { type: "array", items: { type: "object" } }, answer: { type: "string", description: "your answer's text: numbers and record ids it states that no claim backs are listed" } }, required: ["claims"] } },
   { name: "proposal_procedure", description: "The procedure for a proposal (how to make a material, how to run a test the graph holds no record of): call it first when the question asks what to do, and follow it.",
     input_schema: { type: "object", properties: {}, required: [] } },
   { name: "query", description: "Run a graph query plan (scale graph query): match, steps, where, return, evidence, order_by, limit, text, published_before. Returns rows, the kind of answer and the coverage, in a compact model view (its legend says how: each quote once as E1..En, sources once, ids shortened with ~ for id_prefix; cite the full id). Rows come in pages: fetch the next with page = the result's page.next; never answer from one page as if it were all. A numeric filter states its unit; add convert: true to also compare values in another unit of the same quantity, converted exactly (temperature K, °C, °F; absolute pressure; time), e.g. {prop: temperature, op: le, value: 250, unit: °C, convert: true}. Text filters ignore case except formulas (Co is cobalt, CO carbon monoxide).",
-    input_schema: { type: "object", properties: { plan: { type: "object" }, page: { type: "object", description: "the result's page.next, passed back whole, for its next page of rows" } }, required: ["plan"] } },
+    input_schema: { type: "object", properties: { plan: { type: "object" }, summary: { type: "boolean", description: "true: a short read first (status, sizes, distinct records, stages, left out by reason, the first rows; no evidence), to decide what to read in full" }, page: { type: "object", description: "the result's page.next, passed back whole, for its next page of rows" } }, required: ["plan"] } },
   { name: "plot", description: "Draw a chart for the reader from the graph's numbers (scale_plot_data); it appears under your answer, each point linked to its record. spec: {label (e.g. CatalyticTest), where (filters on the record), x and y (a property path such as temperature, electrode_potential or source.year; catalyst, sample or source as a category; {entries: faradaic_efficiency, target, variable} for one result entry per point; {via: [{edge, to, direction}], path} for a linked record's value; y count for records per x), series and facet (product, catalyst, sample, source, graph or a property path), mark point|line|bar|box}. Values are never converted: two units or contexts are two panels, a bound stays a bound, what was left out is counted by reason. You get the panels, counts, left_out and the points in pages (page: the result's page.next). Use it when the reader asks for a plot, a trend or a distribution.",
     input_schema: { type: "object", properties: { spec: { type: "object" }, page: { type: "integer", description: "the result's page.next, for the next page of points" } }, required: ["spec"] } },
 ];
@@ -2068,6 +2140,11 @@ const WORKING_HERE = `
 You answer in a web page, through the tools given (no shell). The graph is the one the reader is viewing.
 
 ## Find before you answer
+- Look before you read: call query with summary: true first (sizes, stages, the first rows, no evidence) and read in full only what you will cite. Write the answer from its claims with render_answer (cite: auto, so you never copy a locator), so that each fact is written once; it checks the answer too.
+- Search first, claim last: finish every route, read what only one route found and profile the records the answer rests on before writing the answer or its first claim. Claims check what you found; they never replace finding more.
+- Before writing that the graph or its records do not hold something (a date, a basis, an outcome, a note), profile those records: most such statements are about a field never read. Each that remains needs an absence claim whose says quotes it, or the wording "not found by these routes".
+- Before giving the answer, write its factual claims as typed claims (values, relations, counts, absences, the authors' interpretations, each with its citations) and run check_answer: fix or drop each claim that fails, and give an absence the wording its retrieval allows.
+- Ground every name first (ground): a formula keeps its case; an ambiguous name is several records, chosen by their links or asked about. For a discovery, an exhaustive list or an absence, run the plan and an evidence search together with retrieve, read the records only one route found, and write an absence as "not found by these routes" unless retrieve's completeness says the routes are exhaustive. Before reading an empty or small result as an absence, run explain on the plan.
 - Search every kind of record that can hold the answer, by at least two routes (query plans and evidence searches with synonyms, narrower terms and other spellings): tests and their results (zeros, upper bounds and "inactive" included); the authors' claims and hypotheses (their explanations); components and their roles (HAS_COMPONENT role: promoter, support); and the links between them (follow SUPPORTS and CONTRADICTS from a finding to the hypothesis it bears on; INHIBITED_BY for poisons). Before saying the graph holds none, run another plan.
 - Bind each result to its own product, assay, conditions and evidence (an entries step); compare or rank only within one context (comparison: scientific).
 - Keep each finding in its context: the reaction, product and conditions its record states. A finding about another reaction (oil, higher alcohols, decomposition) is out of scope unless the question asks; say so if you mention it.
@@ -2144,11 +2221,19 @@ async function ownTool(name, a, plans, charts = []) {
     return proposeText;
   }
   if (name === "describe") return scale("describe", { names: a.names || [], domain: "catalysis", checklist: false });
+  if (name === "ground") return scale("ground", { mention: String(a.mention || ""), ...(a.label ? { label: a.label } : {}), element: !!a.element, limit: Number(a.limit) || 12 });
+  if (name === "explain") return scale("explain", { plan: a.plan });
+  if (name === "profile") return scale("profile", { ...(a.label ? { label: a.label } : {}), ...(a.edge ? { edge: a.edge } : {}), ...(a.plan ? { plan: a.plan, var: a.var } : {}) });
+  if (name === "render_answer") return scale("render_answer", { claims: a.claims, lead: String(a.lead || ""), ...(a.limits ? { limits: String(a.limits) } : {}) });
+  if (name === "check_answer") return scale("check_answer", { claims: a.claims, ...(a.answer ? { answer: String(a.answer) } : {}) });
+  if (name === "retrieve") return scale("retrieve", { routes: a.routes, ...(a.combine !== undefined ? { combine: a.combine } : {}), ...(a.intent ? { intent: a.intent } : {}) });
+  if (name === "pattern") return rpc({ op: "call", tool: "pattern", args: { ...(a.name ? { name: a.name } : {}), ...(a.params ? { params: a.params } : {}) } });
   if (name === "stats") return scale("stats", { ...(Array.isArray(a.labels) ? { labels: a.labels } : {}), ...(Array.isArray(a.properties) ? { properties: a.properties } : {}) });
   if (name === "search") return scale("search", { query: String(a.query || ""), k: Number(a.k) || 10, view: "model", ...(a.published_before ? { published_before: a.published_before } : {}) });
   if (name === "query") {
-    const res = await scale("query", { plan: a.plan, view: "model", ...(a.page && typeof a.page === "object" ? a.page : {}) });
-    if (!a.page) plans.push({ plan: a.plan, status: res.status || res.error, rows: res.row_count || 0 });   // a further page is the same plan
+    const res = await scale("query", { plan: a.plan, view: a.summary && !a.page ? "summary" : "model", ...(a.page && typeof a.page === "object" ? a.page : {}) });
+    if (!a.page) plans.push({ plan: a.plan, status: res.status || res.error, rows: (res.returned && res.returned.matched) || res.row_count || 0,
+                                         kind: (res.returned && res.returned.kind) || "rows" });   // a further page is the same plan
     return res;
   }
   throw new Error(`unknown tool ${name}`);

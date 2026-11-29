@@ -1798,9 +1798,11 @@
       "props": {
         "name": "De fabricage van methanol uit CO2 en H2",
         "kind": "thesis",
+        "date_basis": "published",
         "description": "Published 1957 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 1 pages ocr, 34 pages text_layer (tesseract 5.5.3 (eng, 300 dpi, 1 column)). Text not redistributed.",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1957",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

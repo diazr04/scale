@@ -211,10 +211,12 @@
       "props": {
         "name": "Zur Geschichte der Methanolsynthese",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1927 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 1 pages text_layer. Text not redistributed.",
         "doi": "10.1002/ange.19270400603",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1927",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

@@ -9,7 +9,7 @@ inputs:
 allowed-tools:
   - Bash(scale graph describe:*)   # what the schema can express
   - Bash(scale graph stats:*)   # the units in use per property and the link patterns
-  - Bash(scale graph query:*)   # the values to pair, with their conditions and evidence
+  - Bash(scale graph query:*)   # the values to pair, with their conditions and evidence (--format json)
   - Bash(scale graph search:*)   # the words the sources use
   - Bash(scale graph validate:*)   # a document with the records this skill proposes
   - Bash(scale graph filter:*)   # the view a reader may see, for a report that goes to them

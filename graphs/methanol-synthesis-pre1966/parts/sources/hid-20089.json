@@ -253,9 +253,11 @@
       "props": {
         "name": "FIAT Final Report No. 426: Interrogation of Dr. Pier and Staff, I.G. Farbenindustrie A.G., Ludwigshafen-Oppau",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1945 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 42 pages ocr (tesseract 5.5.3 (eng, 300 dpi, 1 column)). Text not redistributed.",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1945",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

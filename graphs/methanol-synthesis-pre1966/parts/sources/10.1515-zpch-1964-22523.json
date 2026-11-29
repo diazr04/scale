@@ -2156,10 +2156,12 @@
       "props": {
         "name": "Die reaktionskinetische Untersuchung eines technischen Methanol-Syntheseofens",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1964 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 15 pages text_layer. Text not redistributed.",
         "doi": "10.1515/zpch-1964-22523",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1964",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

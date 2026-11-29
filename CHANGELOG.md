@@ -2,6 +2,86 @@
 
 ## Unreleased
 
+- **The short path is the default (tools, explorer, service, skill; no schema change).** `scale graph query` on one
+  graph prints the summary unless a format is named (`--format json` for the whole result, which scripts and `scale
+  gap from-query` read; `--format model` with `--offset` and `--page-size` for pages with evidence). A claim's `cite:
+  auto` cites its record's own evidence, and `scale graph render-answer` (`scale_render_answer`) checks the answer it
+  writes (the claims, and the numbers, records and absences in the lead and limits that no claim backs), writes it with
+  `--out` and exits 1 until it passes; the skill makes it the way the final answer is written. A rendered value keeps its
+  sentence (`says`) and shows a bound or a status as such; a Source's own fields (its date, kind) cite its bibliographic
+  record when it carries no evidence.
+- **Fewer tokens per answer (tools, explorer, service, skill; no schema change).** A query's `view: summary` (`--format
+  summary`) gives a short read of a result (sizes, distinct records, stages, what was left out, the first rows, no
+  evidence) before reading it in full; `scale graph render-answer` (`scale_render_answer`) writes the answer from its
+  typed claims, each fact once, ids shortened; `docs/plan-cheatsheet.md` is a one-page reference the skill starts from.
+- **Dates on the methanol graph's sources; finding before claiming (data, skill, explorer; no schema change).** Every
+  source of `graphs/methanol-synthesis-pre1966` states its date in `published_on` at the precision its record gave (36
+  patents' printed grant dates, the other sources' years) with `date_basis` (granted or published), read from its own
+  description, and the public example (`examples/methanol-synthesis-public`) follows; nothing else changed. The answering procedure says to finish finding (every route, what one route alone
+  found, the records profiled) before writing an answer or its claims.
+- **What a set of records holds, and an answer's statements of absence (tools, explorer, service, skill; no schema
+  change).** `scale graph profile` (`scale_profile`, the explorer's and the service's profile) shows every property in use on a
+  label's records, an edge type's links or a plan's variable, with how many fill it, statuses, units, sub-fields and
+  examples, the evidence (never its quotes) and links. `check-answer --answer` also lists every sentence saying the graph or
+  its records do not hold something that no claim backs (a claim's `says` quotes the sentence it backs).
+- **An answer's text covered by its claims (tools, explorer, service, skill; no schema change).** `check-answer
+  --answer` (`answer` in `scale_check_answer`) lists every number and cited record of the answer's text that no claim backs
+  (years, pages, tables, figures, examples and patent numbers aside); an `own` claim labels the writer's own computation
+  (a conversion, a sum), shown and never checked.
+- **Answer checks made stricter (tools, explorer; no schema change).** A claim states the fields its kind needs (a
+  citation its locator; an interpretation its status and source); a value named by a path to one result entry cites only
+  that entry's evidence, and a result's kind, product and producer are checked when stated; a count names a variable its
+  plan binds (or a group key) and is read only from a decided answer; an absence keeps its checks whatever intent it
+  carries; quotes keep a formula's case. `limit_ties` reads an extremum by its number. A text plan run on keywords only
+  says so. The explorer counts the records a group's aggregates return as support.
+- **One answering contract across hosts; search without numpy (tools, explorer, service; no schema change).** The
+  agent tools, the explorer, the hosted service's question loop and the query-graph skill offer the same answering tools
+  (ground, explain, retrieve, pattern, check-answer beside describe, stats, search and query), kept so by a test. Without
+  numpy, evidence search runs on a pure-Python keyword index with the same words and BM25, and says so.
+- **Alternatives of whole patterns, unordered pairs, top k with its ties (tools; no schema change).** `exists` and
+  `absent` take `{any: [[steps], [steps]]}`: a match in any alternative is a match, none matching with one undecided is
+  undecided; `{var, op: before, other}` lists each unordered pair once; `limit_ties: true` keeps the groups tied at a
+  grouped plan's limit, and a limit that cuts through a tie is named.
+- **Typed answer claims, checked (tools, explorer, skill; no schema change).** `scale graph check-answer`
+  (`scale_check_answer`, the explorer's check_answer) checks an answer's claims against the graph: a value as reported (of a
+  record or one result entry), a relation, a count recomputed from its plan or retrieval, an absence worded as its
+  retrieval's completeness allows, an authors' interpretation with its status; each citation must be that record's or that
+  entry's evidence, a quoted phrase in it (a withheld quote is unverifiable). The explorer counts as support only the
+  records a result returned (rows, groups, hits, retrieved records), never one named only in a plan or an exclusion.
+- **Retrieval, grounding and patterns made stricter (tools; no schema change).** A pattern's match is judged on the
+  evidence it adds, only the result entries it binds included, as a row would be; too many matches leave it undecided. A
+  plan key the engine does not read is named wherever it is. `scale_retrieve` reads one snapshot (never a document and a
+  path together), takes the least open access of the document and its routes, treats a result entry as a record, says
+  a route is complete only when nothing was cut, undecidable, left out for its value or stopped at its k, measures a
+  checking route's disagreements before any set operation, pages its records and keeps each record's own locator;
+  `all_of` components are held by one catalyst. `explain` reads unread keys at any depth, never crashes on a malformed
+  filter, takes text plans, and reads an absent pattern finding nothing as what it asks; grounding reads subscript
+  formulas (Cu₂O).
+- **Intent-guided retrieval (tools, explorer, skill; no schema change).** `scale graph retrieve` (`scale_retrieve`) runs
+  several routes (plans keyed on a variable, evidence searches keyed on a label) on one document and reconciles their
+  records by code, with the routes that found each, the records only one route found and whether the answer may be read
+  as complete (else an absence is written "not found by these routes"); `scale graph pattern` compiles reusable plan
+  patterns. docs/answering.md gains the retrieval loop.
+- **Grounding names and diagnosing plans (tools, explorer, skill; no schema change).** `scale graph ground` (`scale_ground`)
+  turns a name into candidate records, each with the rule that matched it (a formula keeps its case), an ambiguous name
+  said, never resolved, and the schema concepts its words name; `scale graph explain` (`scale_explain`) diagnoses a
+  plan on the document with suggested repairs, never applied (a link a label never has, a two-step route, a typo, a
+  vocabulary value, a unit not in use, a missing id) and the rows each stage kept. The query-graph skill grounds every
+  name and explains a plan before reading an empty answer as an absence.
+- **Query plans that reason across records (tools, skill; no schema change, no migration).** One plan now answers what
+  took several plans read side by side: a step whose `as` names a bound variable is a join; `{var, op: same | differs,
+  other}` compares two records; `edge` may list alternatives and `direction` be `both`; `hops` follows a chain of links
+  of any length (loops included, its walk cited); `exists` and `absent` keep rows by a sub-pattern, an absence that
+  cannot be decided left out as `absence_undecided`, never asserted; `group_by` with `aggregate` (count,
+  count_distinct, collect, min, max) and `having` returns groups. Docs: docs/querying.md (Joins, paths, patterns and
+  groups); the query-graph skill and the `scale_query` tool describe them. A plan key the engine does not read is
+  named in the limitations (`coverage.unread_plan_keys`), never silently read as nothing.
+- **What a query result holds, and what its patterns count (tools; no schema change).** Every result says whether it
+  gives rows or groups and how many it matched and returned (`result_kind`, `returned`); a limit that kept fewer is
+  named; the model view pages groups. A match of an exists or absent pattern follows the rules a row follows
+  (retractions, `published_before`, `own_work_only`; an undated match under a date leaves the pattern undecided). A
+  min or max never reads a value below its detection limit as its number. The docs no longer say that no unit is ever
+  converted (a filter's `convert: true` converts temperature, absolute pressure and time exactly).
 - **Add a source in the graph explorer (explorer, tools; no schema change, no migration).** One dialog, **Add a
   source**, replaces *Upload, curate, and explore*: a file (dropped or chosen) or a DOI, whose kind the Python router
   says (`scale.addsource.detect`, run in the page by the new `tools/pagelab.py`), so the page and `scale add-source`

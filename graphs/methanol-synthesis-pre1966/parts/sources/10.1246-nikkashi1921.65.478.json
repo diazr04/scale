@@ -33,10 +33,12 @@
       "props": {
         "name": "Studies on the Zinc Catalyst. III",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1944 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 9 pages text_layer. Text not redistributed.",
         "doi": "10.1246/nikkashi1921.65.478",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1944",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"
