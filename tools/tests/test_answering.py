@@ -311,3 +311,18 @@ def test_coverage_lists_the_numbers_and_records_no_claim_backs(doc, spec):  # no
 def test_a_range_and_thousands_are_numbers_as_written(doc, spec):  # noqa: F811
     cov = answering.coverage("ran at 340–400 °C and 2,000 lb/in2", [{"kind": "own", "text": "340 400 2000", "note": "x"}], doc)
     assert cov["numbers_not_claimed"] == []
+
+
+def test_a_sentence_saying_the_graph_lacks_something_needs_a_claim_or_softer_words(doc, spec):  # noqa: F811
+    text = ("The graph records only the year of each patent. These links only say that two catalysts were compared. "
+            "No test records the comparison. The catalyst gave only 40 % methanol. No methanol was formed. "
+            "Not found by these routes: a nickel test at 1 atm. An absence in this graph is not an absence in the literature.\\n"
+            "| table | the graph records only years |")
+    negs = answering.negative_sentences(text)
+    assert negs == ["The graph records only the year of each patent.",
+                    "These links only say that two catalysts were compared.", "No test records the comparison."]
+    absence = {"kind": "absence", "wording": "not_found", "says": "No test records the comparison.",
+               "retrieve": {"routes": [{"name": "x", "key": "c", "plan": {"match": {"label": "Catalyst", "as": "c",
+                            "where": [{"prop": "name", "op": "eq", "value": "nope"}]}}}]}}
+    cov = answering.coverage(text, [absence], doc)
+    assert cov["negative_statements"] == 3 and len(cov["negative_statements_not_claimed"]) == 2 and not cov["complete"]

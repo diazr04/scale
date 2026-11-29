@@ -468,3 +468,117 @@ def _check_filter(ix: Index, spec: dict, f: dict, labels: set[str], where: str, 
         diag("info", where, f"{prop}: {units[f['unit']]} values in {f['unit']}, {sum(units.values()) - units[f['unit']]} in "
              f"other units ({', '.join(u for u in units if u != f['unit'])}), not compared",
              {"convert": True} if pgraph_query._GROUP.get(f["unit"]) else None)
+
+
+# ------------------------------------------------------------------------------------------ profiles
+PROFILE_EXAMPLES = 3
+PROFILE_TEXT = 100
+
+
+def _short(v: Any) -> Any:
+    """A value as a profile shows it: a value object as reported (or its number and unit), text cut to PROFILE_TEXT."""
+    if isinstance(v, dict) and ("value" in v or "lower" in v or "status" in v):
+        if v.get("status") not in (None, "present"):
+            return f"({v['status']})"
+        if isinstance(v.get("as_reported"), str):
+            v = v["as_reported"]
+        else:
+            num = v.get("value") if v.get("value") is not None else f"{v.get('lower')}-{v.get('upper')}"
+            v = f"{num} {v.get('unit') or ''}".strip()
+    if isinstance(v, (dict, list)):
+        import json
+        v = json.dumps(v, ensure_ascii=False, sort_keys=True, default=str)
+    s = str(v)
+    return s if len(s) <= PROFILE_TEXT else s[: PROFILE_TEXT - 1] + "…"
+
+
+def profile(doc: dict, spec: dict, label: str | None = None, edge: str | None = None, ids: list | None = None,
+            index: Index | None = None) -> dict:
+    """What a set of records holds: every property in use on them (records of ``label`` and the labels that are it, links
+    of ``edge`` and its specializations, or the records ``ids`` names), each with how many records fill it, the statuses
+    of its values, their units, sub-fields (a map's or a value's keys) and a few examples; how many evidence items they
+    carry, quoted or withheld (never the quotes), from how many sources; and, for records, the links they have. It
+    reads the document as curated: a property no record fills is not in the list, which says nothing of the sources."""
+    import json
+    ix = index or Index(doc, spec)
+    if sum(x is not None for x in (label, edge, ids)) != 1:
+        raise ScaleError("profile: give one of label, edge or ids")
+    if label is not None:
+        if label not in (spec.get("nodes") or {}):
+            raise ScaleError(f"profile: label {label!r} is not declared")
+        labels = ix.descendants(label)
+        recs = [n for n in ix.nodes.values() if n["label"] in labels]
+        what = {"label": label, **({"includes": sorted(labels - {label})} if len(labels) > 1 else {})}
+    elif edge is not None:
+        if edge not in (spec.get("edges") or {}):
+            raise ScaleError(f"profile: edge type {edge!r} is not declared")
+        types = pgraph_query.Graph.edge_types(_Spec(spec), edge)
+        recs = [lk for lk in doc.get("links") or [] if lk.get("type") in types]
+        what = {"edge": edge}
+    else:
+        if not isinstance(ids, list) or not all(isinstance(x, str) for x in ids):
+            raise ScaleError("profile: ids is a list of record ids")
+        links = {lk["id"]: lk for lk in doc.get("links") or [] if lk.get("id")}
+        recs = [ix.nodes.get(i) or links.get(i) for i in dict.fromkeys(ids)]
+        missing = [i for i, r in zip(dict.fromkeys(ids), recs) if r is None]
+        recs = [r for r in recs if r is not None]
+        what = {"ids": len(recs), **({"not_in_graph": missing[:20]} if missing else {})}
+    fields: dict[str, dict] = {}
+    ev_items = quoted = withheld = 0
+    srcs: set = set()
+    for r in recs:
+        for k, v in (r.get("props") or {}).items():
+            if k == "evidence":
+                for ev in v if isinstance(v, list) else []:
+                    if isinstance(ev, dict):
+                        ev_items += 1
+                        srcs.add(ev.get("source"))
+                        if ev.get("quote"):
+                            quoted += 1
+                        elif "withheld" in str(ev.get("note") or ""):
+                            withheld += 1
+                continue
+            f = fields.setdefault(k, {"field": k, "filled": 0, "status": {}, "units": {}, "sub": {}, "examples": []})
+            f["filled"] += 1
+            vals = [v] if not isinstance(v, list) else v
+            for x in vals:
+                if isinstance(x, dict) and ("value" in x or "lower" in x or "status" in x):
+                    st = x.get("status") or "present"
+                    f["status"][st] = f["status"].get(st, 0) + 1
+                    if x.get("unit") is not None:
+                        u = str(x["unit"])
+                        f["units"][u] = f["units"].get(u, 0) + 1
+                    for sk in x:
+                        if sk not in ("value", "unit", "status"):
+                            f["sub"][sk] = f["sub"].get(sk, 0) + 1
+                elif isinstance(x, dict):
+                    for sk in x:
+                        f["sub"][sk] = f["sub"].get(sk, 0) + 1
+            ex = _short(v)
+            if len(f["examples"]) < PROFILE_EXAMPLES and ex not in f["examples"]:
+                f["examples"].append(ex)
+    out_fields = []
+    for f in sorted(fields.values(), key=lambda f: (-f["filled"], f["field"])):
+        g = {"field": f["field"], "filled": f["filled"], "of": len(recs)}
+        for k in ("status", "units", "sub"):
+            if f[k]:
+                g[k] = dict(sorted(f[k].items(), key=lambda kv: -kv[1])[:12])
+        g["examples"] = f["examples"]
+        out_fields.append(g)
+    res = {"profile": what, "records": len(recs), "fields": out_fields,
+           "evidence": {"items": ev_items, "quoted": quoted, "withheld": withheld, "sources": len(srcs - {None})}}
+    if label is not None or ids is not None:
+        out, inc = defaultdict(int), defaultdict(int)
+        rid = {r.get("id") for r in recs}
+        for lk in doc.get("links") or []:
+            if lk.get("source") in rid:
+                out[lk.get("type")] += 1
+            if lk.get("target") in rid:
+                inc[lk.get("type")] += 1
+        res["links"] = {"out": dict(sorted(out.items(), key=lambda kv: -kv[1])),
+                        "in": dict(sorted(inc.items(), key=lambda kv: -kv[1]))}
+    from . import pgraph
+    res["access"] = pgraph_query.document_access(doc, pgraph.embargo_today())
+    res["note"] = ("what these records hold as curated: read a field before saying it is not recorded (a note, a date, a "
+                   "basis); examples are cut, quotes never shown")
+    return res

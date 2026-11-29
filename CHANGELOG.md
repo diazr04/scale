@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **What a set of records holds, and an answer's statements of absence (tools, explorer, service, skill; no schema
+  change).** `scale graph profile` (`scale_profile`, the explorer's and the service's profile) shows every property in use on a
+  label's records, an edge type's links or a plan's variable, with how many fill it, statuses, units, sub-fields and
+  examples, the evidence (never its quotes) and links. `check-answer --answer` also lists every sentence saying the graph or
+  its records do not hold something that no claim backs (a claim's `says` quotes the sentence it backs).
 - **An answer's text covered by its claims (tools, explorer, service, skill; no schema change).** `check-answer
   --answer` (`answer` in `scale_check_answer`) lists every number and cited record of the answer's text that no claim backs
   (years, pages, tables, figures, examples and patent numbers aside); an `own` claim labels the writer's own computation

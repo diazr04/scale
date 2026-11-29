@@ -463,6 +463,54 @@ _UNIT_AFTER = re.compile(r"\s*(?:%|°|K\b|atm|bar|MPa|kPa|psi|lb|kg|g\b|mg|L\b|l
 _IDS = re.compile(r"(?:ex|scale|[a-z][a-z0-9-]*):[A-Za-z0-9_.\/#()\-–]+[A-Za-z0-9_)]")
 
 
+# a sentence that says what the graph or its records do not hold: "the graph records only the year", "these links carry
+# no outcome", "no record links them", "none of the 83 values qualify", "not recorded in the graph", "299 values have no
+# basis": a statement about the graph's contents, not a source's finding ("only 40 % methanol", "no methanol formed")
+_HOLDERS = r"(?:graph|records?|links?|values?|fields?|entries|sources?|tests?|claims?|hypothes[ie]s|notes?|samples?|catalysts?)"
+_GRAPH_NEGATIVE = re.compile(
+    r"\bgraph\s+(?:only\s+)?(?:records?|holds?|has|gives?|lists?|carries|contains|shows?|states?|stores?)\s+(?:only|no|nothing|neither)\b"
+    r"|\bgraph\s+(?:does\s+not|doesn't|cannot|can't|has\s+no|holds\s+no)\b"
+    r"|\b(?:not|never)\s+(?:recorded|curated|stated|given|held|captured|linked)\s+(?:in|by)\s+(?:the|this)\s+graph\b"
+    r"|\bno\s+(?:record|link|test|source|claim|value|field|entry|note|date|basis|outcome|verdict)s?\s+(?:in\s+the\s+graph\s+)?(?:records?|links?|says?|states?|gives?|holds?|carries|points?|exists?|shows?|qualif\w*|reports?|is|are|was|were)\b"
+    rf"|\b{_HOLDERS}\s+(?:only\s+)?(?:carry|carries|hold|holds|state|states|record|records|say|says|give|gives|have|has|contain|contains|store|stores)\s+(?:no|only|nothing|neither)\b"
+    rf"|\b{_HOLDERS}\s+(?:do|does|did)\s+not\s+(?:say|state|record|give|hold|carry|have|contain|show)\b"
+    rf"|\b{_HOLDERS}\s+only\s+(?:carry|hold|state|record|say|give|have|contain|show|list|name)s?\b"
+    rf"|\bnone\s+of\s+(?:the|these|its|their)\s+(?:\d+\s+)?(?:\w+\s+){{0,3}}{_HOLDERS}\b",
+    re.I)
+_SOFTENED = re.compile(r"not found by (?:these|the|this|my|our)|(?:these|this|my|the) (?:routes?|searches|search|plans?|queries)"
+                       r" (?:did not|didn't|found no|returned no|turned up no)|in the literature|not an absence|absence in "
+                       r"this graph", re.I)
+
+
+def negative_sentences(answer: str) -> list[str]:
+    """The sentences of an answer that say something is not in the graph or its records ("the links carry no outcome",
+    "the graph holds only years", "no test used nickel"), outside quotes and code: each needs a claim that backs it
+    (an absence with its retrieval, a value whose status says it, an own reading labelled), or the wording "not found by
+    these routes". Sentences already in that wording, and the general caution about the literature, are not listed.
+    It reads words, not meaning: it lists some sentences that state a source's negative finding (no methanol formed),
+    which a value or interpretation claim backs."""
+    text = re.sub(r"```.*?```", " ", answer or "", flags=re.S)
+    text = re.sub(r"“[^”]*”|\"[^\"\n]*\"", " ", text)                     # quoted words are the source's
+    out = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("|"):                                # a table row: its cells, not sentences
+            continue
+        line = line.lstrip("#>*- ").strip()
+        for sent in re.split(r"(?<=[.!?;])\s+(?=[A-Z(\[])", line):
+            sent = sent.strip()
+            if len(sent) < 12 or _SOFTENED.search(sent):
+                continue
+            if _GRAPH_NEGATIVE.search(sent):
+                out.append(sent if len(sent) <= 220 else sent[:219] + "…")
+    return out
+
+
+def _backs(says: str, sent: str) -> bool:
+    a, b = _squash(says), _squash(sent)
+    return bool(a) and (a in b or b in a or (len(a) > 30 and a[:60] in b))
+
+
 def _numbers_of(v: Any) -> set[float]:
     out: set[float] = set()
     if isinstance(v, dict):
@@ -522,11 +570,17 @@ def coverage(answer: str, claims: list[dict], doc: dict) -> dict:
         found.append((raw, x))
     uncovered = sorted({raw for raw, x in found if not any(abs(abs(x) - abs(y)) <= 1e-9 * max(1, abs(y)) for y in nums)})
     unnamed = sorted(i for i in cited if i not in named)
+    says = [c["says"] for c in claims or [] if isinstance(c, dict) and isinstance(c.get("says"), str)]
+    negs = negative_sentences(text)
+    unbacked = [n for n in negs if not any(_backs(x, n) for x in says)]
     return {"numbers": len(found), "numbers_not_claimed": uncovered, "records_cited": len(cited),
-            "records_not_claimed": unnamed,
-            "complete": not uncovered and not unnamed,
+            "records_not_claimed": unnamed, "negative_statements": len(negs),
+            "negative_statements_not_claimed": unbacked,
+            "complete": not uncovered and not unnamed and not unbacked,
             "note": "every reported number and cited record of the answer should stand in a typed claim (a value as "
-                    "reported, a count, an own computation labelled as such); listed ones are unchecked"}
+                    "reported, a count, an own computation labelled as such), and every sentence saying something is not "
+                    "in the graph in a claim whose says quotes it (an absence with its retrieval, a value whose status "
+                    "says it), or be worded 'not found by these routes'; listed ones are unchecked"}
 
 
 def _value_at(rec: dict, path: str | None, ptr: str | None) -> tuple[Any, list[dict], str | None]:

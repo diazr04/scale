@@ -501,6 +501,12 @@ is in (the units in use, a near spelling, `convert: true` where it applies), an 
 engine does not read, and the rows each stage kept. Its suggestions are never applied: narrowing or widening a question
 is a decision, and a plan is never weakened until rows appear.
 
+Before writing that something is not recorded, `scale graph profile <graph> --label L` (or `--edge E`, or `--plan PLAN
+--var x` for the records a plan binds; `scale_profile`) shows what those records hold: every property in use, how many
+fill it, the statuses and units of its values, their sub-fields (a basis, a note, the reported text) and a few examples,
+the evidence they carry (quoted or withheld, never the quotes) and their links. The notes on comparison links, a basis
+on a space velocity or a date in a source's description are found there before an answer says there is none.
+
 ## Retracted and corrected sources
 
 A source's publication status is derived from the notices recorded in the graph, never typed by hand

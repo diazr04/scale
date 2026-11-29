@@ -6,9 +6,9 @@ import re
 from conftest import REPO
 from scale.api import TOOLS
 
-ANSWERING = {"describe", "stats", "search", "query", "ground", "explain", "retrieve", "pattern", "check_answer"}
+ANSWERING = {"describe", "stats", "search", "query", "ground", "explain", "profile", "retrieve", "pattern", "check_answer"}
 CLI = {"describe": "describe", "stats": "stats", "search": "search", "query": "query", "ground": "ground",
-       "explain": "explain", "retrieve": "retrieve", "pattern": "pattern", "check_answer": "check-answer"}
+       "explain": "explain", "profile": "profile", "retrieve": "retrieve", "pattern": "pattern", "check_answer": "check-answer"}
 
 
 def explorer_tools() -> set[str]:

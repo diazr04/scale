@@ -107,3 +107,22 @@ def test_explain_reads_an_absent_pattern_finding_nothing_as_what_it_asks(doc, sp
     plan = {"match": {"label": "Catalyst", "as": "c"}, "steps": [{"from": "c", "absent": [{"edge": "INHIBITED_BY", "as": "x"}]}]}
     res = grounding.explain(doc, spec, plan)
     assert res["ok"] and res["status"] == "answered"
+
+
+def test_a_profile_shows_every_field_a_set_of_records_holds_never_a_quote(doc, spec):  # noqa: F811
+    d = copy.deepcopy(doc)
+    for lk in d["links"]:
+        if lk["type"] == "COMPETES_WITH":
+            lk["props"]["note"] = "h2 is preferred"
+    t1 = next(n for n in d["nodes"] if n["id"] == "ex:r/test/t1")
+    t1["props"]["evidence"] = [{"source": "ex:r/source/a-1927", "locator": "p. 1", "quote": "SECRET WORDS"}]
+    p = grounding.profile(d, spec, label="CatalyticTest")
+    temp = next(f for f in p["fields"] if f["field"] == "temperature")
+    assert temp["filled"] == 3 and temp["units"] == {"°C": 2, "K": 1} and p["evidence"]["quoted"] == 1
+    assert "SECRET WORDS" not in str(p) and p["links"]["out"]["USES_CATALYST"] == 3
+    e = grounding.profile(d, spec, edge="COMPETES_WITH")
+    assert next(f for f in e["fields"] if f["field"] == "note")["examples"] == ["h2 is preferred"]
+    ids = grounding.profile(d, spec, ids=["ex:r/test/t1", "ex:r/nope"])
+    assert ids["records"] == 1 and ids["profile"]["not_in_graph"] == ["ex:r/nope"]
+    with pytest.raises(ScaleError, match="one of label, edge or ids"):
+        grounding.profile(d, spec)

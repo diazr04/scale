@@ -11,6 +11,7 @@ allowed-tools:
   - Bash(scale graph stats:*)   # the units in use and the link patterns of a document
   - Bash(scale graph ground:*)   # what a name stands for: candidate records and schema concepts
   - Bash(scale graph explain:*)   # a plan diagnosed on the document, with suggested repairs
+  - Bash(scale graph profile:*)   # what a set of records holds: every property, note and basis in use
   - Bash(scale graph retrieve:*)   # several routes reconciled by code, with completeness
   - Bash(scale graph pattern:*)   # reusable plan patterns
   - Bash(scale graph check-answer:*)   # an answer's typed claims checked against the graph
@@ -125,7 +126,11 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
    that recomputes it, an absence with the retrieval it rests on, an authors' interpretation with its status, each
    cited) and run `scale graph check-answer <graph> claims.json --answer answer.md`: fix or drop every claim that
    fails, say which are unverifiable (a quote withheld for copyright), and give every number and record the answer
-   states that the coverage lists a claim, or label it as your own computation (`own: {text, note}`), or drop it. The check is structural; whether a sentence says what its evidence
+   states that the coverage lists a claim, or label it as your own computation (`own: {text, note}`), or drop it.
+   Before writing that the graph or its records do not hold something (a date, a basis, an outcome, a comparison),
+   profile those records (`scale graph profile <graph> --label L | --edge E | --plan plan.yaml --var x`): most such
+   sentences are about a field never read. Each that remains needs an absence claim whose `says` quotes it, or the
+   wording "not found by these routes"; the coverage lists those without one. The check is structural; whether a sentence says what its evidence
    says stays your judgment and the reader's.
 5. **Read the kind of answer and the coverage:** `answered`; `no_matching_record` (none in this
    graph, which says nothing about the literature); `missing_context` (records match but a value

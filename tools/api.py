@@ -166,6 +166,18 @@ TOOLS: list[dict] = [
             "limit": {"type": "integer", "minimum": 1, "default": 20}}},
     },
     {
+        "name": "scale_profile",
+        "description": "What a set of records holds, before saying something is not recorded: every property in use "
+                       "on the records of a label, the links of an edge type, or the records a plan's variable binds "
+                       "(plan and var), each with how many fill it, the statuses and units of its values, their sub-fields "
+                       "(basis, note, as_reported) and a few examples; the evidence they carry (quoted or withheld, never "
+                       "the quotes); the links of records. Writes nothing.",
+        "input_schema": {"type": "object", "properties": {**_DOC,
+            "label": {"type": "string"}, "edge": {"type": "string"}, "plan": {"type": "object"},
+            "var": {"type": "string", "description": "With plan: the variable whose records to profile."},
+            "domain": {"type": "string"}}},
+    },
+    {
         "name": "scale_explain",
         "description": "Diagnose a query plan on a document before reading its answer: what each step can reach there "
                        "(a link the graph never makes from that label, with the labels it does reach, a parent label "
@@ -206,7 +218,9 @@ TOOLS: list[dict] = [
                        "record#entry), path, value: {value|lower|upper|unit|bound|status}, cite}, relation {from, edge, "
                        "to, cite}, count {value, plan (and var) or retrieve}, absence {wording: none|not_found, retrieve}, "
                        "interpretation {record (a Claim or Hypothesis), status, attributed_to, cite}, own {text, note} (your own "
-                       "computation, a conversion or a sum: labelled, never checked); cite is "
+                       "computation, a conversion or a sum: labelled, never checked); any claim may carry says, the answer's sentence it "
+                       "backs; with answer, the numbers, cited records and sentences saying the graph lacks something that "
+                       "no claim backs are listed; cite is "
                        "[{source, locator, quote}]. A verdict per claim (pass, fail, unverifiable) with its reasons: the "
                        "record exists, the value is as reported, the link is there, the count recomputes, an absence's "
                        "wording matches its retrieval's completeness, each citation is that record's (or that entry's) "
@@ -1005,6 +1019,25 @@ class ScaleToolkit:
             raise ScaleError("give a document or a path, not both")
         doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
         return grounding.ground(doc, self._doc_spec(doc, domain), mention, label, bool(element), limit)
+
+    def _scale_profile(self, document: dict | None = None, path: str | None = None, label: str | None = None,
+                       edge: str | None = None, plan: dict | None = None, var: str | None = None,
+                       domain: str | None = None) -> dict:
+        from . import grounding, pgraph_query
+        if document is not None and path:
+            raise ScaleError("give a document or a path, not both")
+        doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
+        spec = self._doc_spec(doc, domain)
+        ids = None
+        if plan is not None:
+            if not var:
+                raise ScaleError("profile a plan's records by naming the variable (var)")
+            res = pgraph_query.run(doc, spec, {**plan, "limit": plan.get("limit", 100000)},
+                                   self._index(path, doc) if plan.get("text") and path else None)
+            ids = [b["record"] if isinstance(b, dict) else b for r in res.get("rows") or []
+                   for b in [(r.get("bound") or {}).get(var)] if b] or \
+                  [g["key"].get(var) for g in res.get("groups") or [] if isinstance(g["key"].get(var), str)]
+        return grounding.profile(doc, spec, label, edge, ids)
 
     def _scale_explain(self, plan: dict, document: dict | None = None, path: str | None = None,
                        domain: str | None = None) -> dict:

@@ -159,6 +159,21 @@ def cmd_graph_ground(args):
     _emit(grounding.ground(doc, _graph_spec(args, doc), args.mention, args.label, args.element, args.limit), args)
 
 
+def cmd_graph_profile(args):
+    from . import grounding, pgraph_query
+    doc = load_doc(args.file)
+    spec = _graph_spec(args, doc)
+    ids = None
+    if args.plan:
+        if not args.var:
+            raise ScaleError("--plan profiles the records of a variable: give --var")
+        res = pgraph_query.run(doc, spec, {**load_doc(args.plan), "limit": 100000})
+        ids = [b["record"] if isinstance(b, dict) else b for r in res.get("rows") or []
+               for b in [(r.get("bound") or {}).get(args.var)] if b] or \
+              [g["key"].get(args.var) for g in res.get("groups") or [] if isinstance(g["key"].get(args.var), str)]
+    _emit(grounding.profile(doc, spec, args.label, args.edge, ids), args)
+
+
 def cmd_graph_explain(args):
     from . import grounding
     doc = load_doc(args.file)
@@ -1609,6 +1624,10 @@ def build_parser() -> argparse.ArgumentParser:
     out_opts(sp)
     sp = add("pattern", cmd_graph_pattern, "list the reusable query patterns, or compile one to a plan", gr)
     sp.add_argument("name", nargs="?"); sp.add_argument("--params", help="the pattern's parameters as JSON"); out_opts(sp)
+    sp = add("profile", cmd_graph_profile, "what a set of records holds: every property in use, how many fill it, its "
+             "statuses, units, sub-fields and examples, the evidence and links (a label, an edge type, or a plan's variable)", gr)
+    sp.add_argument("file"); sp.add_argument("--label"); sp.add_argument("--edge")
+    sp.add_argument("--plan"); sp.add_argument("--var"); sp.add_argument("--spec"); out_opts(sp)
     sp = add("explain", cmd_graph_explain, "diagnose a query plan on a graph: what each step can reach, units and values "
              "in use, ids, typos, with suggested repairs (never applied), and the rows each stage kept", gr)
     sp.add_argument("file"); sp.add_argument("plan"); sp.add_argument("--spec"); out_opts(sp)

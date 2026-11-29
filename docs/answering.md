@@ -69,8 +69,12 @@ An answer is found by a small loop, each step leaving something a reader can ins
    item; a quote withheld for copyright is unverifiable, not failed. A record that a result returned only in a plan or
    an exclusion supports nothing. Given the answer's text (`--answer`), it also lists every number and cited record the
    text states that no claim backs (`coverage`: years, pages, tables, figures, examples and patent numbers aside); each
-   is claimed, labelled as the writer's own computation (`own: {text, note}`, never checked), or dropped. The check is
-   structural and never says that a sentence is right.
+   is claimed, labelled as the writer's own computation (`own: {text, note}`, never checked), or dropped. It lists too
+   every sentence that says what the graph or its records do not hold ("the graph records only the year", "these links
+   carry no outcome", "no test records the comparison", "none of the 83 values qualify"): each needs a claim whose
+   `says` quotes it (an absence with its retrieval, a value whose status says it), or the wording "not found by these
+   routes", or is dropped; profile the records first (`scale graph profile`), since most such sentences are written
+   about a field the answer never read. The check is structural and never says that a sentence is right.
 
 Every host offers the same answering tools, reaching the same code: the agent tools and MCP (`scale_describe`,
 `scale_stats`, `scale_search`, `scale_query`, `scale_ground`, `scale_explain`, `scale_retrieve`, `scale_pattern`,
