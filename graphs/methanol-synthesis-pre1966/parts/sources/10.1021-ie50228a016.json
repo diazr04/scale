@@ -3622,10 +3622,12 @@
       "props": {
         "name": "Catalysts for the Formation of Alcohols from Carbon Monoxide and Hydrogen: II—Synthesis of Methanol with Catalysts Composed of Copper and Zinc",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1928 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 4 pages text_layer. Text not redistributed.",
         "doi": "10.1021/ie50228a016",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1928",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

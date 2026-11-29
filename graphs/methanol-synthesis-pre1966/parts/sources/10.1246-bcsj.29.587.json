@@ -26,10 +26,12 @@
       "props": {
         "name": "Study on Zinc Oxide-Chromium Oxide Catalyst. II. Variation of Catalytic Activity for Methanol Decomposition with Addition of Chromia and Structural Dependence of Activity",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1956 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 8 pages text_layer. Text not redistributed.",
         "doi": "10.1246/bcsj.29.587",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1956",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

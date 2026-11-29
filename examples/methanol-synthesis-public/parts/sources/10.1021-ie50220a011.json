@@ -3719,10 +3719,12 @@
       "props": {
         "name": "Synthesis of Alcohols Higher than Methanol from Carbon Monoxide and Hydrogen",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1928 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 6 pages text_layer. Text not redistributed.",
         "doi": "10.1021/ie50220a011",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1928",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

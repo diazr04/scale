@@ -2721,10 +2721,12 @@
       "props": {
         "name": "Study on Zinc Oxide-Chromium Oxide Catalyst. III. Promoting Effect of Chromium Oxide on Catalytic Activities for Methanol Synthesis and Decomposition",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1959 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 6 pages text_layer. Text not redistributed.",
         "doi": "10.1246/bcsj.32.284",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1959",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

@@ -2223,10 +2223,12 @@
       "props": {
         "name": "THE EQUILIBRIUM BETWEEN METHANOL, CARBON MONOXIDE AND HYDROGEN. PRELIMINARY PAPER",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1929 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 11 pages text_layer. Text not redistributed.",
         "doi": "10.1021/ja01376a015",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1929",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

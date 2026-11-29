@@ -428,10 +428,12 @@
       "props": {
         "name": "The Equilibrium between Carbon Monoxide, Hydrogen, Formaldehyde and Methanol.1 I. The Reactions CO + H2 ⥨ HCOH and H2 + HCOH ⥦ CH3OH",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1933 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 13 pages text_layer. Text not redistributed.",
         "doi": "10.1021/ja01339a003",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1933",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

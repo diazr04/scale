@@ -6,12 +6,14 @@
       "props": {
         "name": "Synthetic manufacture of methanol",
         "kind": "patent",
+        "date_basis": "granted",
         "description": "Published 1926-01-12 (grant date printed on the patent (agrees with the USPTO issue-year table)); in scope: before the 1966-01-01 cutoff. Text: 2 pages text_layer. Text not redistributed.",
         "identifiers": {
           "patent": "US1569775A"
         },
         "licence": "US patent; not subject to copyright",
         "origin": "curated",
+        "published_on": "1926-01-12",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

@@ -35,7 +35,10 @@ measured the tools' real output on the public methanol graph.
 
 ## Retrieval and reconciliation
 
-An answer is found by a small loop, each step leaving something a reader can inspect:
+An answer is found by a small loop, each step leaving something a reader can inspect. Finding comes before writing:
+every route is run, what only one route found is read, and the records the answer rests on are profiled before the
+first sentence or claim is written. Claims check what was found; they never stand in for finding more (in the benchmark
+behind this, answers whose writers turned to claims early were less complete).
 
 1. **Intent.** Say what is asked: the answer kind (lookup, list, count, ranking, comparison, path, explanation,
    absence), its grain (records, result entries, sources, independent works, pairs, groups), the entities and

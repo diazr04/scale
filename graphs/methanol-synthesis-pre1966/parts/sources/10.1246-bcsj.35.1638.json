@@ -2553,10 +2553,12 @@
       "props": {
         "name": "Concentration and Temperature Profiles in a Tubular Reactor for Methanol Synthesis with the Outer-wall of a Uniform Temperature. II. Profiles in Reactors with a Heat Exchanger Tube in the Catalyst Bed",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1962 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 8 pages text_layer. Text not redistributed.",
         "doi": "10.1246/bcsj.35.1638",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1962",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

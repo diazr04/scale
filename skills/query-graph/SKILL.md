@@ -122,6 +122,8 @@ A generated explanation is a presentation of the retrieved evidence, not a repla
    only one route found, and take the wording of an absence from its
    `completeness` ("not found by these routes" unless it says the routes are exhaustive). Patterns for common plans:
    `scale graph pattern` (docs/answering.md, "Retrieval and reconciliation").
+   Search first, claim last: run every route, read what only one route found and profile the records the answer rests
+   on before writing the answer or its first claim; claims check what was found, they never replace finding more.
    Before presenting an answer, write its factual claims as typed claims (a value, a relation, a count with the plan
    that recomputes it, an absence with the retrieval it rests on, an authors' interpretation with its status, each
    cited) and run `scale graph check-answer <graph> claims.json --answer answer.md`: fix or drop every claim that

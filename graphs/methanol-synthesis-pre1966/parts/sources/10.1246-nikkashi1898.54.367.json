@@ -139,10 +139,12 @@
       "props": {
         "name": "(183-184)Studies on the Zinc System Catalyst for Methanol-Synthesis.IV-V.",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1951 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 4 pages text_layer. Text not redistributed.",
         "doi": "10.1246/nikkashi1898.54.367",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1951",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

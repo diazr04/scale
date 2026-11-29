@@ -1946,9 +1946,11 @@
       "props": {
         "name": "Adsorption isotherms and isosteric heats of adsorption of carbon dioxide, carbon monoxide and hydrogen on zinc oxide-chromium oxide",
         "kind": "thesis",
+        "date_basis": "published",
         "description": "Published 1958 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 121 pages text_layer. Text not redistributed.",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1958",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

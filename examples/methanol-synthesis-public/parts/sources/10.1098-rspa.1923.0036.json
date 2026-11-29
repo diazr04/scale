@@ -81,10 +81,12 @@
       "props": {
         "name": "A study of catalytic actions at solid surfaces. X. -The interaction of carbon monoxide and hydrogen as conditioned by nickel at relatively low temperatures. -A practical synthesis of methane",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1923 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 10 pages text_layer. Text not redistributed.",
         "doi": "10.1098/rspa.1923.0036",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1923",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

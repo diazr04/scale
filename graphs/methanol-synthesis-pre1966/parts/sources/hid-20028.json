@@ -1720,9 +1720,11 @@
       "props": {
         "name": "Methanol synthesis at I. G. Farbenindustrie Plant at Oppau",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1946 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 25 pages ocr (tesseract 5.5.3 (eng, 300 dpi, 1 column)). Text not redistributed.",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1946",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

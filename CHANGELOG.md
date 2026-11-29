@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Dates on the methanol graph's sources; finding before claiming (data, skill, explorer; no schema change).** Every
+  source of `graphs/methanol-synthesis-pre1966` states its date in `published_on` at the precision its record gave (36
+  patents' printed grant dates, the other sources' years) with `date_basis` (granted or published), read from its own
+  description, and the public example (`examples/methanol-synthesis-public`) follows; nothing else changed. The answering procedure says to finish finding (every route, what one route alone
+  found, the records profiled) before writing an answer or its claims.
 - **What a set of records holds, and an answer's statements of absence (tools, explorer, service, skill; no schema
   change).** `scale graph profile` (`scale_profile`, the explorer's and the service's profile) shows every property in use on a
   label's records, an edge type's links or a plan's variable, with how many fill it, statuses, units, sub-fields and

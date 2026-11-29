@@ -307,9 +307,11 @@
       "props": {
         "name": "Fabrieksschema voor de synthese van methanol en azijnzuur en de bereiding van methylalcohol uit deze gronstoffen",
         "kind": "thesis",
+        "date_basis": "published",
         "description": "Published 1949 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 21 pages text_layer. Text not redistributed.",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1949",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

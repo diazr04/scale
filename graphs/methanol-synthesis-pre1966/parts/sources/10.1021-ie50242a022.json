@@ -1547,10 +1547,12 @@
       "props": {
         "name": "Methanol from Hydrogen and Carbon Monoxide III—Further Work on Dimethyl Ether",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1930 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 2 pages text_layer. Text not redistributed.",
         "doi": "10.1021/ie50242a022",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1930",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

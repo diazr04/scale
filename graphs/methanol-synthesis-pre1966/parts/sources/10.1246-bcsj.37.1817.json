@@ -2312,10 +2312,12 @@
       "props": {
         "name": "Kinetics and Isotope Effect in Methanol Synthesis at Low Pressures",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1964 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 5 pages text_layer. Text not redistributed.",
         "doi": "10.1246/bcsj.37.1817",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1964",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

@@ -5983,10 +5983,12 @@
       "props": {
         "name": "A Study of Zinc Oxide-Chromium Oxide Catalysts. VI. The Changes Brought about by Heat Treatment in the Activity for Methanol Synthesis and in the Structure of the Raw Catalysts",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1965 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 10 pages text_layer. Text not redistributed.",
         "doi": "10.1246/bcsj.38.1993",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1965",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

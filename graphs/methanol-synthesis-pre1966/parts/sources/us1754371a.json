@@ -6,12 +6,14 @@
       "props": {
         "name": "Synthetic-methanol process",
         "kind": "patent",
+        "date_basis": "granted",
         "description": "Published 1930-04-15 (grant date printed on the patent (agrees with the USPTO issue-year table)); in scope: before the 1966-01-01 cutoff. Text: 4 pages ocr (tesseract 5.5.3 (eng, 300 dpi, 2 columns)). Text not redistributed.",
         "identifiers": {
           "patent": "US1754371A"
         },
         "licence": "US patent; not subject to copyright",
         "origin": "curated",
+        "published_on": "1930-04-15",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

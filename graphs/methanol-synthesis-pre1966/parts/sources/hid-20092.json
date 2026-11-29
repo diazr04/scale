@@ -1928,9 +1928,11 @@
       "props": {
         "name": "De fabricage van methanol: verslag van een fabrieksschema",
         "kind": "thesis",
+        "date_basis": "published",
         "description": "Published 1955 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 1 pages ocr, 43 pages text_layer (tesseract 5.5.3 (eng, 300 dpi, 1 column)). Text not redistributed.",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1955",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

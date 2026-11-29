@@ -1181,10 +1181,12 @@
       "props": {
         "name": "Methanol from Coal Mine Gas",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1961 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 7 pages text_layer. Text not redistributed.",
         "doi": "10.3775/jie.40.603",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1961",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

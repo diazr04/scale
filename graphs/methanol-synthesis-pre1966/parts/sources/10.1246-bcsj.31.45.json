@@ -2415,10 +2415,12 @@
       "props": {
         "name": "Rate of Methanol Synthesis",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1958 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 6 pages text_layer. Text not redistributed.",
         "doi": "10.1246/bcsj.31.45",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1958",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

@@ -3665,10 +3665,12 @@
       "props": {
         "name": "Behavior of Zinc Oxide and Zinc Oxide Chromium Oxide Catalysis in the Decomposition and Synthesis of Methanol",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1928 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 5 pages text_layer. Text not redistributed.",
         "doi": "10.1021/j150293a009",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1928",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

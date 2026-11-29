@@ -3420,10 +3420,12 @@
       "props": {
         "name": "Über eine thermographische Methode zur Beurteilung der Aktivität des Kupferkatalysators für die Methanolsynthese",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1965 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 4 pages text_layer. Text not redistributed.",
         "doi": "10.1007/bf00520600",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1965",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

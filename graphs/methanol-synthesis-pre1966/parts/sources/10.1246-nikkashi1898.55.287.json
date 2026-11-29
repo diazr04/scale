@@ -5273,10 +5273,12 @@
       "props": {
         "name": "(139)Synthesis of Methanol from Carbondioxide and Hydrogen I",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1952 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 3 pages text_layer. Text not redistributed.",
         "doi": "10.1246/nikkashi1898.55.287",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1952",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"

@@ -2474,10 +2474,12 @@
       "props": {
         "name": "Structure of Methanol Synthetic Catalyst Composed of ZnO-CrO3",
         "kind": "article",
+        "date_basis": "published",
         "description": "Published 1957 (publication year (bibliography)); in scope: before the 1966-01-01 cutoff. Text: 4 pages text_layer. Text not redistributed.",
         "doi": "10.1246/nikkashi1898.60.162",
         "licence": "no verified publisher licence; short excerpts quoted as evidence under fair use",
         "origin": "curated",
+        "published_on": "1957",
         "stewardship": {
           "access": "public",
           "note": "bibliographic record"
