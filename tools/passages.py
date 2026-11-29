@@ -496,6 +496,60 @@ class Index:
             m *= 4
 
 
+class KeywordIndex:
+    """The evidence index when numpy is not installed (a plain ``pip install scale-catal``): BM25 over the same words
+    as :class:`Index` (formulas in their case, spelling variants, a lower-case query finding a formula's case variants),
+    in pure Python, so that a search and a plan's text still find quotes by their words. Vectors need numpy: a search in
+    another mode is run as a keyword search, and the result says so (``keyword_only``)."""
+    keyword_only = True
+    embedder_id = "keyword-only (numpy is not installed: pip install 'scale-catal[search]' for vector search)"
+
+    def __init__(self, items: list[dict], graph_sha256: str | None = None):
+        self.items, self.graph_sha256, self.formulas = items, graph_sha256, True
+        self.postings: dict[str, dict[int, int]] = {}
+        self.lengths = []
+        for i, it in enumerate(items):
+            c = Counter(tokens(it["text"], True))
+            self.lengths.append(sum(c.values()))
+            for w, f in c.items():
+                self.postings.setdefault(w, {})[i] = f
+        self.avg = (sum(self.lengths) / len(items)) if items else 0.0
+        self.cased: dict[str, list[str]] = {}
+        for w in sorted(self.postings):
+            if w != w.lower() and is_formula(w):
+                self.cased.setdefault(w.lower(), []).append(w)
+
+    expand = Index.expand
+
+    def bm25(self, query: str, k1: float = 1.2, b: float = 0.75) -> list[float]:
+        n = len(self.items)
+        s = [0.0] * n
+        for w in sorted(set(tokens(self.expand(query), True))):
+            post = self.postings.get(w)
+            if not post:
+                continue
+            idf = math.log(1 + (n - len(post) + 0.5) / (len(post) + 0.5))
+            for i, f in post.items():
+                s[i] += idf * f * (k1 + 1) / (f + k1 * (1 - b + b * self.lengths[i] / (self.avg or 1)))
+        return s
+
+    def search(self, query: str, k: int = 10, mode: str = "hybrid", where: Callable[[dict], bool] | None = None) -> list[dict]:
+        if not isinstance(k, int) or isinstance(k, bool) or k < 1:
+            raise ScaleError(f"k is how many hits to return, a whole number of at least 1 (got {k!r})")
+        if mode not in MODES:
+            raise ScaleError("mode is hybrid, vector, keyword or rrf")
+        kw = self.bm25(query)
+        order = sorted((i for i, x in enumerate(kw) if x > 0), key=lambda i: (-kw[i], str(self.items[i].get("id"))))
+        out = []
+        for i in order:
+            if where and not where(self.items[i]):
+                continue
+            out.append({**self.items[i], "score": round(kw[i], 4), "keyword": round(kw[i], 4), "cosine": 0.0})
+            if len(out) >= k:
+                break
+        return out
+
+
 def quote_key(item: dict) -> tuple:
     """What makes two evidence items one quote: their source and their text, whitespace runs as one space, case kept
     (a CO quote is not a Co quote)."""
@@ -599,9 +653,14 @@ def index_for(stem: Path, doc: dict) -> Index:
     """The evidence index of ``doc``: the one saved at ``stem`` (:func:`load_for`, refused unless it is ``doc``'s), or,
     when none is saved there, one built in memory from ``doc`` with the default embedder (deterministic, so the same as
     ``scale graph index`` would save; nothing is written)."""
-    if Path(f"{stem}.jsonl").exists():
-        return load_for(stem, doc)
-    return Index.build(evidence_items(doc), graph_sha256=graph_sha256(doc))
+    try:
+        if Path(f"{stem}.jsonl").exists():
+            return load_for(stem, doc)
+        return Index.build(evidence_items(doc), graph_sha256=graph_sha256(doc))
+    except ScaleError as e:
+        if "numpy" not in str(e):
+            raise
+        return KeywordIndex(evidence_items(doc), graph_sha256(doc))     # no numpy: keyword search, said so
 
 
 def evidence_items(doc: dict) -> list[dict]:

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **One answering contract across hosts; search without numpy (tools, explorer, service; no schema change).** The
+  agent tools, the explorer, the hosted service's question loop and the query-graph skill offer the same answering tools
+  (ground, explain, retrieve, pattern, check-answer beside describe, stats, search and query), kept so by a test. Without
+  numpy, evidence search runs on a pure-Python keyword index with the same words and BM25, and says so.
 - **Alternatives of whole patterns, unordered pairs, top k with its ties (tools; no schema change).** `exists` and
   `absent` take `{any: [[steps], [steps]]}`: a match in any alternative is a match, none matching with one undecided is
   undecided; `{var, op: before, other}` lists each unordered pair once; `limit_ties: true` keeps the groups tied at a

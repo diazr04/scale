@@ -1102,9 +1102,14 @@ class ScaleToolkit:
         """The evidence index beside ``path``, refused unless it is ``doc``'s, or built in memory from ``doc`` when none is
         saved there or the document came inline (:func:`passages.index_for`); kept with a loaded document (``hit``)
         while the saved index files are unchanged."""
-        from .passages import Index, evidence_items, graph_sha256, index_for
+        from .passages import Index, KeywordIndex, evidence_items, graph_sha256, index_for
         if not path:
-            return Index.build(evidence_items(doc), graph_sha256=graph_sha256(doc))
+            try:
+                return Index.build(evidence_items(doc), graph_sha256=graph_sha256(doc))
+            except ScaleError as e:
+                if "numpy" not in str(e):
+                    raise
+                return KeywordIndex(evidence_items(doc), graph_sha256(doc))
         p = self._path(path)
         stem = p.with_name(p.name.removesuffix(".json").removesuffix(".graph") + ".evidence")
         if hit is None:
@@ -1148,7 +1153,10 @@ class ScaleToolkit:
         for h in hits:
             h["source_year"] = years.get(h.get("source"))
         # the hits are the document's verbatim quotes: they go only where the whole document may go (scale_query's access)
-        res = {"query": query, "mode": mode, "embedder": ix.embedder_id, "hits": hits,
+        res = {"query": query, "mode": "keyword" if getattr(ix, "keyword_only", False) else mode,
+               **({"note": f"numpy is not installed: a keyword search ran in place of {mode}"}
+                  if getattr(ix, "keyword_only", False) and mode != "keyword" else {}),
+               "embedder": ix.embedder_id, "hits": hits,
                "access": document_access(doc, pgraph.embargo_today())}
         if view == "model":
             from .modelview import pack_search

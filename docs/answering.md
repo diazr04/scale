@@ -69,6 +69,12 @@ An answer is found by a small loop, each step leaving something a reader can ins
    item; a quote withheld for copyright is unverifiable, not failed. A record that a result returned only in a plan or
    an exclusion supports nothing. The check is structural and never says that a sentence is right.
 
+Every host offers the same answering tools, reaching the same code: the agent tools and MCP (`scale_describe`,
+`scale_stats`, `scale_search`, `scale_query`, `scale_ground`, `scale_explain`, `scale_retrieve`, `scale_pattern`,
+`scale_check_answer`), the explorer in the browser, the hosted service's question loop, and the query-graph skill's
+commands (`tools/tests/test_answering_hosts.py` keeps them so). Without numpy (a plain install), evidence search runs on
+keywords only, with the same words and BM25 as the full index, and says so in its result.
+
 What stays with the model: reading the question, judging relevance, choosing comparisons that make sense, separating
 observations from the authors' readings. What the tools do: match names, check plans, traverse, set operations, counts,
 provenance, completeness. Nothing is filled in: no typical values, no merged identities, no value chosen between two

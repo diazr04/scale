@@ -38,7 +38,9 @@ alone. CQ-11 binds dark controls both ways.
 scale graph query domain/examples/scale-catal/driving-force-examples/electro.json plan.yaml --format markdown
 ```
 
-A plan may also search the evidence by words and meaning (`text: {query, vars, mode, min_score}`,
+Without numpy (`pip install scale-catal` without the `search` extra), the evidence index is a pure-Python keyword
+index with the same words and BM25 scores: a search in another mode runs as a keyword search and its result says so
+(`mode: keyword`, `note`). A plan may also search the evidence by words and meaning (`text: {query, vars, mode, min_score}`,
 which reads the evidence index saved by `scale graph index`, or builds it in memory from the document when
 none is saved beside it), ask for sources published before a date
 (`published_before`), leave out rows that rest only on second-hand evidence (`own_work_only: true`) and read embargoes on a
