@@ -127,7 +127,7 @@ def test_a_curated_publication_is_merged_and_a_table_links_to_it(tmp_path):
     txt.write_text("[page 1]\nCO2 electroreduction on copper (a synthetic example text). Table 1 lists the DFT energies "
                    "of each adsorbate on Cu(111) and Cu(100), computed with one functional.\n")
     curate.start(tmp_path / "folder", text=txt, repo=REPO)
-    doc = load_doc(next((tmp_path / "folder").glob("*.json")) if not (tmp_path / "folder/graph.json").is_file()
+    doc = load_doc(next((tmp_path / "folder").glob("*.graph.json")) if not (tmp_path / "folder/graph.json").is_file()
                    else tmp_path / "folder/graph.json")
     rights_text = (tmp_path / "folder/rights.yaml").read_text() if (tmp_path / "folder/rights.yaml").is_file() else "sources: {}\n"
     res = pagelab.publication(base, "g1", "paper", doc, rights_text, {"file": "paper.txt", "model": "test"}, repo=REPO)
@@ -198,7 +198,7 @@ def test_a_batch_of_a_paper_two_tables_and_a_graph_rebuilds_byte_for_byte(tmp_pa
                    "and 10 bar over Ni-Al2O3, with CH4 the main product in every run of the series.\n")
     curate.start(tmp_path / "folder", text=txt, repo=REPO)
     folder = tmp_path / "folder"
-    res = pagelab.publication(base, "topic", "paper", load_doc(folder / "graph.json" if (folder / "graph.json").is_file() else next(folder.glob("*.json"))),
+    res = pagelab.publication(base, "topic", "paper", load_doc(folder / "graph.json" if (folder / "graph.json").is_file() else next(folder.glob("*.graph.json"))),
                               (tmp_path / "folder/rights.yaml").read_text(), {"file": "paper.txt"}, repo=REPO)
     assert res["status"] == "merged"
     man = json.loads((base / "topic/manifest.json").read_text())
