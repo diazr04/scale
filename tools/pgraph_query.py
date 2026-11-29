@@ -2561,8 +2561,10 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
             if s > 0:
                 scored.append((s, row))
         scored.sort(key=lambda x: (-x[0], x[1][root]))
+        keyword_only = getattr(evidence_index, "keyword_only", False)
         stages.append({"kind": "text", "rows_in": len(rows), "rows_out": len(scored), "hits": len(hits),
-                       "k": tq.get("k", 500)})
+                       "k": tq.get("k", 500), "mode": "keyword" if keyword_only else tq.get("mode", "hybrid"),
+                       **({"requested_mode": tq.get("mode", "hybrid")} if keyword_only and tq.get("mode", "hybrid") != "keyword" else {})})
         rows = [dict(r, _text_score=round(s, 4)) for s, r in scored]
 
     def name_of(sid: str) -> str:
@@ -2873,9 +2875,11 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         total_groups = len(agg_groups)
         lim_n = plan.get("limit", 200)
         if plan.get("limit_ties") and plan.get("order_by") and 0 < lim_n < len(agg_groups):
-            def okey(gr):
-                return [json.dumps(gr["key"].get(ob["prop"]) if ob["prop"] in gr["key"] else gr.get(ob["prop"]), sort_keys=True,
-                                   default=str) for ob in plan["order_by"]]
+            def okey(gr):                   # the values the ranking reads: an extremum's number, never its record
+                return [num(gr["key"].get(ob["prop"]) if ob["prop"] in gr["key"] else gr.get(ob["prop"]))
+                        if num(gr["key"].get(ob["prop"]) if ob["prop"] in gr["key"] else gr.get(ob["prop"])) is not None
+                        else json.dumps(gr["key"].get(ob["prop"]) if ob["prop"] in gr["key"] else gr.get(ob["prop"]),
+                                        sort_keys=True, default=str) for ob in plan["order_by"]]
             last = okey(agg_groups[lim_n - 1])
             while lim_n + tied < len(agg_groups) and okey(agg_groups[lim_n + tied]) == last:
                 tied += 1
@@ -3002,6 +3006,10 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
         lim.append(f"{undecided} rows were left out because their absent pattern could not be decided: it found nothing, "
                    "but a value it compares is missing or not comparable (absence_undecided). An absence is stated only "
                    "when every comparison could be made.")
+    text_stage = next((s_ for s_ in stages if s_["kind"] == "text"), None)
+    if text_stage and text_stage.get("requested_mode"):
+        lim.append(f"The text search ran on keywords only (numpy is not installed), not {text_stage['requested_mode']}: "
+                   "quotes were ranked by their words, not their meaning.")
     if capped[0]:
         lim.append(f"{capped[0]} exists or absent patterns had more than {WITNESS_CAP} distinct matches for one row and "
                    "were left undecided rather than weighed partly: narrow the pattern.")
@@ -3040,7 +3048,8 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
                    "between distinct values, never inside a tie.")
     elif grouped and plan.get("limit") and plan.get("order_by") and not plan.get("limit_ties") and total_groups > len(agg_groups):
         def ok_(gr):
-            return [gr["key"].get(ob["prop"]) if ob["prop"] in gr["key"] else gr.get(ob["prop"]) for ob in plan["order_by"]]
+            vals = [gr["key"].get(ob["prop"]) if ob["prop"] in gr["key"] else gr.get(ob["prop"]) for ob in plan["order_by"]]
+            return [(v.get("value") if isinstance(v, dict) else v) for v in vals]
         nxt_g = sorted_all[len(agg_groups)] if (sorted_all := agg_sorted) and len(agg_sorted) > len(agg_groups) else None
         if nxt_g is not None and ok_(nxt_g) == ok_(agg_groups[-1]):
             lim.append("The limit cut through a tie: the next group has the same order_by values as the last one kept. "

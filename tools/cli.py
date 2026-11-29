@@ -170,23 +170,29 @@ def cmd_graph_explain(args):
     return 0 if res["ok"] else 1
 
 
-def cmd_graph_retrieve(args):
-    from . import answering
+def _search_adapter(args, doc):
+    """(an index of ``doc`` built on first use, a search function as scale_search gives it) for retrieval and checks."""
     from .passages import index_for, search_quotes
-    doc = load_doc(args.file)
-    req = load_doc(args.request)
-    ix = None
+    held = {}
 
     def index():
-        nonlocal ix
-        ix = ix or index_for(_index_stem(args.file, None), doc)
-        return ix
+        if "ix" not in held:
+            held["ix"] = index_for(_index_stem(args.file, None), doc)
+        return held["ix"]
 
     def search(q, k, mode, before):
         years = {n["id"]: n["props"].get("year") for n in doc["nodes"] if n["label"] == "Source"}
         y = int(str(before)[:4]) if before else None
         where = (lambda it: years.get(it.get("source")) is not None and years[it["source"]] < y) if y else None
         return {"hits": search_quotes(index(), q, k=k, mode=mode, where=where)}
+    return index, search
+
+
+def cmd_graph_retrieve(args):
+    from . import answering
+    doc = load_doc(args.file)
+    req = load_doc(args.request)
+    index, search = _search_adapter(args, doc)
     needs = any(isinstance(r.get("plan"), dict) and r["plan"].get("text") for r in req.get("routes") or [] if isinstance(r, dict))
     _emit(answering.retrieve(doc, _graph_spec(args, doc), req.get("routes"), req.get("combine"), req.get("intent"),
                              search, index() if needs else None), args)
@@ -195,7 +201,10 @@ def cmd_graph_retrieve(args):
 def cmd_graph_check_answer(args):
     from . import answering
     doc = load_doc(args.file)
-    res = answering.check_answer(doc, _graph_spec(args, doc), load_doc(args.claims))
+    index, search = _search_adapter(args, doc)
+    claims = load_doc(args.claims)
+    needs = "text" in __import__("json").dumps(claims)
+    res = answering.check_answer(doc, _graph_spec(args, doc), claims, search, evidence_index=index() if needs else None)
     _emit(res, args)
     return 0 if not res["summary"]["fail"] else 1
 

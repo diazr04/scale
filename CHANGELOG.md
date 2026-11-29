@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Answer checks made stricter (tools, explorer; no schema change).** A claim states the fields its kind needs (a
+  citation its locator; an interpretation its status and source); a value named by a path to one result entry cites only
+  that entry's evidence, and a result's kind, product and producer are checked when stated; a count names a variable its
+  plan binds (or a group key) and is read only from a decided answer; an absence keeps its checks whatever intent it
+  carries; quotes keep a formula's case. `limit_ties` reads an extremum by its number. A text plan run on keywords only
+  says so. The explorer counts the records a group's aggregates return as support.
 - **One answering contract across hosts; search without numpy (tools, explorer, service; no schema change).** The
   agent tools, the explorer, the hosted service's question loop and the query-graph skill offer the same answering tools
   (ground, explain, retrieve, pattern, check-answer beside describe, stats, search and query), kept so by a test. Without

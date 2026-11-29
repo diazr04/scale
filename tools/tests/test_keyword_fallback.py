@@ -34,3 +34,16 @@ def test_a_search_says_when_it_ran_on_keywords_only(doc, tmp_path, monkeypatch):
     no_numpy(monkeypatch)
     res = ScaleToolkit(workspace=tmp_path).call("search", {"path": "g.json", "query": "sulfur poisons copper", "k": 3})
     assert res["mode"] == "keyword" and "numpy is not installed" in res["note"] and res["hits"]
+
+
+def test_a_text_plan_says_when_it_ran_on_keywords_only(doc, monkeypatch):  # noqa: F811
+    from conftest import GRAPH_MANIFEST
+    from scale import pgraph, pgraph_query
+    spec = pgraph.load_spec(GRAPH_MANIFEST)
+    no_numpy(monkeypatch)
+    ix = passages.KeywordIndex(passages.evidence_items(doc))
+    plan = {"match": {"label": "CatalyticTest", "as": "test"}, "text": {"query": "copper catalyst", "mode": "vector"}}
+    res = pgraph_query.run(doc, spec, plan, ix)
+    text = next(s for s in res["coverage"]["steps"] if s["kind"] == "text")
+    assert text["mode"] == "keyword" and text["requested_mode"] == "vector"
+    assert any("keywords only" in x for x in res["limitations"])

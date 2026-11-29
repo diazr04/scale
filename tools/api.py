@@ -988,7 +988,8 @@ class ScaleToolkit:
         doc = self._load(path)["doc"] if document is None and path else self._doc(document, path)
         search = (lambda q, k, mode, before: self._scale_search(q, path, k=k, mode=mode, published_before=before)) \
             if path else None
-        return answering.check_answer(doc, self._doc_spec(doc, domain), claims, search)
+        return answering.check_answer(doc, self._doc_spec(doc, domain), claims, search,
+                                      evidence_index=self._index(path, doc) if path else None)
 
     def _scale_pattern(self, name: str | None = None, params: dict | None = None) -> dict:
         from . import answering

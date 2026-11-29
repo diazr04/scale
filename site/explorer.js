@@ -1793,7 +1793,14 @@ function returnedIds(res, seen) {                         // the records a tool 
     for (const l of r.links || []) add(l);
     for (const e of r.evidence || []) add(e.record);
   }
-  for (const g of res.groups || []) for (const v of Object.values(g.key || {})) add(v);
+  for (const g of res.groups || []) {                    // group keys, and what aggregates return of records
+    for (const v of Object.values(g.key || {})) add(v);
+    for (const [k, v] of Object.entries(g)) {
+      if (k === "key" || k === "names") continue;
+      if (Array.isArray(v)) v.forEach(add);             // a collect: the group's records
+      else if (v && typeof v === "object" && v.record) add(v.record);   // a min or max: the record it comes from
+    }
+  }
   for (const h of res.hits || []) { add(h.record); for (const a of h.also || []) add(a.record); }
   for (const r of res.records || []) add(r.id);
 }

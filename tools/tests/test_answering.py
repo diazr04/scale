@@ -208,3 +208,74 @@ def test_a_withheld_quote_is_unverifiable_not_failed(doc, spec):  # noqa: F811
     c = {"kind": "value", "record": "ex:r/test/t1", "path": "temperature", "value": {"value": 250},
          "cite": [{"source": S1, "locator": "p. 1", "quote": "at 250 °C"}]}
     assert verdicts(answering.check_answer(doc, spec, [c])) == ["unverifiable"]
+
+
+# ------------------------------------------------------------------------------------------ review findings (milestones 4-6)
+def _entry_doc(doc):
+    import copy
+    d = copy.deepcopy(doc)
+    t1 = next(n for n in d["nodes"] if n["id"] == "ex:r/test/t1")
+    t1["props"]["evidence"] = [{"source": S1, "locator": "Table 1", "id": "e1", "quote": "a yield of 40 per cent"},
+                               {"source": S1, "locator": "Table 2", "id": "e2", "quote": "yield 80"}]
+    t1["props"]["result_values"] = [{"id": "a", "status": "present", "value": 40, "unit": "%", "kind": "product_yield",
+                                     "target": "ex:r/species/cu", "evidence_ids": ["e1"]}]
+    return d
+
+
+def test_a_count_claim_names_what_it_counts_and_reads_only_a_decided_answer(doc, spec):  # noqa: F811
+    plan = {"match": {"label": "CatalyticTest", "as": "t"}}
+    res = answering.check_answer(doc, spec, [{"kind": "count", "value": 0, "var": "nope", "plan": plan},
+                                             {"kind": "count", "value": 0, "plan": {"match": {"label": "Nonexistent", "as": "x"}}},
+                                             {"kind": "count", "value": 3, "var": "t", "plan": plan}])
+    assert verdicts(res) == ["fail", "fail", "pass"]
+    grouped = {**plan, "group_by": ["t"], "aggregate": [{"fn": "count_distinct", "var": "t", "as": "n"}]}
+    res = answering.check_answer(doc, spec, [{"kind": "count", "value": 1, "var": "n", "plan": grouped},
+                                             {"kind": "count", "value": 3, "plan": grouped}])
+    assert verdicts(res) == ["fail", "pass"]
+
+
+def test_an_entry_named_by_a_path_cites_only_its_own_evidence_and_identity(doc, spec):  # noqa: F811
+    d = _entry_doc(doc)
+    base = {"kind": "value", "record": "ex:r/test/t1", "path": "result_values.a", "value": {"value": 40, "unit": "%"}}
+    own = {**base, "cite": [{"source": S1, "locator": "Table 1"}]}
+    other = {**base, "cite": [{"source": S1, "locator": "Table 2"}]}
+    wrong_product = {**own, "value": {"value": 40, "unit": "%", "target": "ex:r/species/zno"}}
+    wrong_kind = {**own, "value": {"value": 40, "unit": "%", "kind": "selectivity"}}
+    unknown = {**own, "value": {"value": 40, "unit": "%", "assay": "GC"}}
+    assert verdicts(answering.check_answer(d, spec, [own, other, wrong_product, wrong_kind, unknown])) == \
+        ["pass", "fail", "fail", "fail", "fail"]
+
+
+def test_an_absence_keeps_its_obligations_whatever_intent_it_carries(doc, spec):  # noqa: F811
+    route = {"name": "x", "key": "c", "plan": {"match": {"label": "Catalyst", "as": "c",
+                                                         "where": [{"prop": "name", "op": "eq", "value": "nope"}]}}}
+    claim = {"kind": "absence", "wording": "none", "retrieve": {"routes": [route], "intent": {"completeness": "exact_lookup"}}}
+    odd = {**claim, "wording": "none recorded in this graph"}
+    assert verdicts(answering.check_answer(doc, spec, [claim, odd])) == ["fail", "fail"]
+
+
+def test_required_fields_and_formula_case_in_quotes(doc, spec):  # noqa: F811
+    import copy
+    no_locator = {"kind": "value", "record": "ex:r/test/t1", "path": "temperature", "value": {"value": 250},
+                  "cite": [{"source": S1}]}
+    bare_interp = {"kind": "interpretation", "record": "ex:r/claim/own", "cite": [{"source": S1, "locator": "p. 1"}]}
+    assert verdicts(answering.check_answer(doc, spec, [no_locator, bare_interp])) == ["fail", "fail"]
+    d = copy.deepcopy(doc)
+    t1 = next(n for n in d["nodes"] if n["id"] == "ex:r/test/t1")
+    t1["props"]["evidence"] = [{"source": S1, "locator": "p. 1", "quote": "CO poisons the catalyst"}]
+    co = {"kind": "value", "record": "ex:r/test/t1", "path": "temperature", "value": {"value": 250},
+          "cite": [{"source": S1, "locator": "p. 1", "quote": "Co poisons the catalyst"}]}
+    assert verdicts(answering.check_answer(d, spec, [co])) == ["fail"]          # cobalt is not carbon monoxide
+
+
+def test_limit_ties_reads_an_extremum_by_its_number_not_its_record(doc, spec):  # noqa: F811
+    import copy
+    d = copy.deepcopy(doc)
+    for n in d["nodes"]:
+        if n["label"] == "CatalyticTest":
+            n["props"]["temperature"] = {"status": "present", "value": 250, "unit": "°C"}
+    plan = {"match": {"label": "CatalyticTest", "as": "t"}, "group_by": ["t"],
+            "aggregate": [{"fn": "max", "var": "t", "prop": "temperature", "unit": "°C", "as": "temp"}],
+            "order_by": [{"prop": "temp", "desc": True}], "limit": 1}
+    assert len(pgraph_query.run(d, spec, {**plan, "limit_ties": True})["groups"]) == 3
+    assert any("cut through a tie" in x for x in pgraph_query.run(d, spec, plan)["limitations"])

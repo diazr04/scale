@@ -23,6 +23,7 @@ editable before they run."""
 from __future__ import annotations
 
 import copy
+import json
 from typing import Any, Callable
 
 from . import pgraph_query
@@ -394,13 +395,18 @@ def pattern(name: str | None = None, params: dict | None = None) -> dict:
 # ------------------------------------------------------------------------------------------ typed claims and their checks
 CLAIM_KINDS = ("value", "relation", "count", "absence", "interpretation")
 VALUE_FIELDS = ("value", "lower", "upper", "unit", "bound", "status", "basis")
+IDENTITY_FIELDS = ("kind", "target", "produced_by", "variable", "phase", "stream", "definition", "relative_to",
+                   "normalized_by", "as_reported")       # a result's identity and context: checked when a claim states them
 
 
 def _squash(t: Any) -> str:
-    """Text as a citation check compares it: case, soft hyphens, line-break hyphens, page marks and spacing aside."""
+    """Text as a citation check compares it: soft hyphens, line-break hyphens, page marks and spacing aside, and case
+    aside except a chemical formula's (CO is never Co)."""
     import re
-    t = str(t or "").lower().replace("­", "")
+    from .passages import is_formula
+    t = str(t or "").replace(chr(0xAD), "")
     t = re.sub(r"(\w)-\s+(\w)", r"\1\2", t)
+    t = re.sub(r"[A-Za-z0-9]+", lambda m: m.group(0) if is_formula(m.group(0)) else m.group(0).lower(), t)
     return re.sub(r"\s+", " ", t.replace("|", " ")).strip()
 
 
@@ -427,10 +433,10 @@ def _check_cites(cites: Any, items: list[dict], what: str) -> list[str]:
     if not cites:
         return [f"no citation: a factual claim cites the evidence of {what}"]
     for c in cites if isinstance(cites, list) else [cites]:
-        if not isinstance(c, dict) or not c.get("source"):
+        if not isinstance(c, dict) or not c.get("source") or not c.get("locator"):
             out.append(f"a citation names its source and locator: {c!r}")
             continue
-        hits = [it for it in items if it.get("source") == c["source"] and (c.get("locator") is None or _locator_ok(c.get("locator"), it.get("locator")))]
+        hits = [it for it in items if it.get("source") == c["source"] and _locator_ok(c.get("locator"), it.get("locator"))]
         if not hits:
             out.append(f"{c['source']} at {c.get('locator')!r} is not evidence of {what}")
             continue
@@ -443,7 +449,35 @@ def _check_cites(cites: Any, items: list[dict], what: str) -> list[str]:
     return out
 
 
-def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict] | None = None, graph=None) -> dict:
+REQUIRED = {"value": ("record", "value", "cite"), "relation": ("from", "edge", "to", "cite"), "count": ("value",),
+            "absence": ("wording", "retrieve"), "interpretation": ("record", "status", "attributed_to", "cite")}
+
+
+def _value_at(rec: dict, path: str | None, ptr: str | None) -> tuple[Any, list[dict], str | None]:
+    """The value a claim names and the evidence items it may cite: a result entry (record#pointer, or a path that
+    selects one entry) cites only the items its evidence_ids name; a value with evidence_ids likewise; else the record's
+    items. The third item is why the value cannot be read, or None."""
+    items = list((rec.get("props") or {}).get("evidence") or [])
+    if ptr:
+        e = _entry(rec, ptr)
+        if e is None:
+            return None, items, f"{rec['id']} has no result entry {ptr}"
+        v = e[2]
+    else:
+        v, sel = pgraph_query.lookup(rec, path or "")
+        if sel is not None:
+            if len(sel) != 1:
+                return None, items, (f"{path} selects {len(sel)} entries: name one (record#entry, or a path to one entry)"
+                                     if sel else f"{path} selects no entry")
+            v = sel[0][1]
+    ids = set(v.get("evidence_ids") or []) if isinstance(v, dict) else set()
+    if ids:
+        items = [ev for ev in items if ev.get("id") in ids]
+    return v, items, None
+
+
+def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict] | None = None, graph=None,
+                 evidence_index=None) -> dict:
     """Check an answer's typed claims against the document: each a value (a record's or a result entry's value as
     reported), a relation (a link between two records), a count (recomputed from its plan or retrieval), an absence (its
     wording against a retrieval's completeness) or an interpretation (an authors' claim or hypothesis with its recorded
@@ -459,34 +493,43 @@ def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict]
         if kind not in CLAIM_KINDS:
             out.append({"index": i, "kind": kind, "verdict": "fail", "reasons": [f"kind is one of {', '.join(CLAIM_KINDS)}"]})
             continue
+        missing = [k for k in REQUIRED[kind] if c.get(k) in (None, "", [])]
+        if kind == "value" and not c.get("path") and "#" not in str(c.get("record")):
+            missing.append("path (or record#entry)")
+        if kind == "count" and not ("plan" in c or "retrieve" in c):
+            missing.append("plan or retrieve")
+        if missing:
+            out.append({"index": i, "kind": kind, "verdict": "fail", "reasons": [f"a {kind} claim states {', '.join(missing)}"]})
+            continue
         if kind == "value":
             rid, ptr = (c.get("record") or "").partition("#")[::2]
             rec = g.nodes.get(rid)
             if rec is None:
                 reasons.append(f"the graph has no record {rid}")
             else:
-                if ptr:
-                    e = _entry(rec, ptr)
-                    v = e[2] if e else None
-                    if e is None:
-                        reasons.append(f"{rid} has no result entry {ptr}")
-                    ids = set((v or {}).get("evidence_ids") or [])
-                    items = [ev for ev in rec["props"].get("evidence") or [] if not ids or ev.get("id") in ids]
-                else:
-                    v = pgraph_query.returned(rec, c.get("path") or "")
-                    items = list(rec["props"].get("evidence") or [])
+                v, items, why = _value_at(rec, c.get("path"), ptr)
                 stated = c.get("value")
-                if not isinstance(stated, dict) or not any(k in stated for k in VALUE_FIELDS):
+                if why:
+                    reasons.append(why)
+                elif not isinstance(stated, dict) or not any(k in stated for k in VALUE_FIELDS):
                     reasons.append("value states what was reported: {value | lower, upper, unit, bound, status}")
-                elif v is not None and not (ptr and e is None):
-                    for k in VALUE_FIELDS:
-                        if k in stated:
-                            a, b = stated[k], (v.get(k) if isinstance(v, dict) else (v if k == "value" else None))
-                            same = (float(a) == float(b)) if pgraph_query._is_number(a) and pgraph_query._is_number(b) else a == b
-                            if not same:
-                                reasons.append(f"{k}: the claim says {a!r}, the record {b!r}")
-                elif v is None and not reasons:
+                elif v is None:
                     reasons.append(f"{rid} reports no {c.get('path')}")
+                else:
+                    unknown = sorted(set(stated) - set(VALUE_FIELDS) - set(IDENTITY_FIELDS))
+                    if unknown:
+                        reasons.append(f"fields a value claim cannot state: {', '.join(unknown)}")
+                    for k in VALUE_FIELDS + IDENTITY_FIELDS:
+                        if k in stated:
+                            a_, b_ = stated[k], (v.get(k) if isinstance(v, dict) else (v if k == "value" else None))
+                            if k == "as_reported":
+                                same = _squash(a_) == _squash(b_)
+                            elif pgraph_query._is_number(a_) and pgraph_query._is_number(b_):
+                                same = float(a_) == float(b_)
+                            else:
+                                same = a_ == b_
+                            if not same:
+                                reasons.append(f"{k}: the claim says {a_!r}, the record {b_!r}")
                 reasons += _check_cites(c.get("cite"), items, c.get("record"))
         elif kind == "relation":
             types = g.edge_types(c.get("edge") or "")
@@ -498,29 +541,50 @@ def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict]
                     or [ev for n in (c.get("from"), c.get("to")) for ev in (g.nodes[n]["props"].get("evidence") or [])]
                 reasons += _check_cites(c.get("cite"), items, f"{c.get('from')} {c.get('edge')} {c.get('to')}")
         elif kind == "count":
+            got = None
             if "plan" in c:
-                res = pgraph_query.run(doc, spec, c["plan"], None, g)
-                if res.get("result_kind") == "groups":
-                    got = res["returned"]["matched"] if not c.get("var") else len({gr["key"].get(c["var"]) for gr in res["groups"]})
+                plan = c["plan"]
+                res = pgraph_query.run(doc, spec, plan, evidence_index if isinstance(plan, dict) and plan.get("text") else None, g)
+                var = c.get("var")
+                if res["status"] not in ("answered", "no_matching_record"):
+                    reasons.append(f"the plan's answer is {res['status']}: a count is not read from it"
+                                   + (f" ({'; '.join(res.get('schema_gaps') or [])})" if res.get("schema_gaps") else ""))
+                elif res.get("result_kind") == "groups":
+                    if var is None:
+                        got = res["returned"]["matched"]
+                    elif var in (plan.get("group_by") or []):
+                        got = len({json.dumps(gr["key"].get(var), default=str) for gr in res["groups"]})
+                    else:
+                        reasons.append(f"var {var!r} is not a group key: a count of groups names one of "
+                                       f"{plan.get('group_by')} or none (an aggregate's number is a value of its group)")
                 else:
-                    var = c.get("var") or c["plan"]["match"].get("as", "self")
-                    got = len({str(r["bound"].get(var)) for r in res["rows"] if r["bound"].get(var) is not None})
-                if res.get("returned", {}).get("matched", 0) > res.get("returned", {}).get("returned", 0):
+                    declared = {plan["match"].get("as", "self")} | {st.get("as") for st in plan.get("steps") or []
+                                                                    if isinstance(st, dict) and st.get("as")}
+                    var = var or plan["match"].get("as", "self")
+                    if var not in declared:
+                        reasons.append(f"var {var!r} is not a variable the plan binds ({', '.join(sorted(map(str, declared)))})")
+                    else:
+                        got = len({json.dumps(r["bound"].get(var), sort_keys=True, default=str) for r in res["rows"]
+                                   if r["bound"].get(var) is not None})
+                if got is not None and res.get("returned", {}).get("matched", 0) > res.get("returned", {}).get("returned", 0):
                     reasons.append("the plan's limit cut its answer: the count is of a part")
-            elif "retrieve" in c:
-                req = c["retrieve"]
-                got = retrieve(doc, spec, req.get("routes"), req.get("combine"), req.get("intent"), search, graph=g)["count"]
             else:
-                got = None
-                reasons.append("a count names the plan (with var) or the retrieval that recomputes it")
+                req = c["retrieve"]
+                got = retrieve(doc, spec, req.get("routes"), req.get("combine"), req.get("intent"), search,
+                               evidence_index, graph=g)["count"]
             if got is not None and got != c.get("value"):
                 reasons.append(f"the claim counts {c.get('value')}, the graph {got}")
         elif kind == "absence":
             req = c.get("retrieve")
-            if not isinstance(req, dict):
+            if c.get("wording") not in ("none", "not_found"):
+                reasons.append("an absence states its wording: none (the graph holds none) or not_found (these routes "
+                               "found none)")
+            elif not isinstance(req, dict):
                 reasons.append("an absence names the retrieval it rests on (retrieve: {routes, ...})")
             else:
-                r = retrieve(doc, spec, req.get("routes"), req.get("combine"), req.get("intent"), search, graph=g)
+                intent = {k: v for k, v in (req.get("intent") or {}).items() if k != "completeness"}
+                intent["answer_kind"] = "absence"       # an absence needs its checks, whatever intent the caller gave
+                r = retrieve(doc, spec, req.get("routes"), req.get("combine"), intent, search, evidence_index, graph=g)
                 if r["count"]:
                     reasons.append(f"the retrieval finds {r['count']} records: not an absence")
                 elif c.get("wording") == "none" and not r["completeness"]["exhaustive_for_these_routes"]:
@@ -533,9 +597,9 @@ def check_answer(doc: dict, spec: dict, claims: Any, search: Callable[..., dict]
             else:
                 p = rec["props"]
                 status = p.get("claim_status") or p.get("status")
-                if c.get("status") is not None and c["status"] != status:
+                if c["status"] != status:
                     reasons.append(f"status: the claim says {c['status']!r}, the record {status!r}")
-                if c.get("attributed_to") and not any(ev.get("source") == c["attributed_to"] for ev in p.get("evidence") or []):
+                if not any(ev.get("source") == c["attributed_to"] for ev in p.get("evidence") or []):
                     reasons.append(f"{c['record']} is not reported in {c['attributed_to']}")
                 reasons += _check_cites(c.get("cite"), list(p.get("evidence") or []), c.get("record"))
         verdict = "pass" if not reasons else ("unverifiable" if all(r.startswith("unverifiable") for r in reasons) else "fail")
