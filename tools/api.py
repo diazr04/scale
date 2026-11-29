@@ -235,7 +235,7 @@ TOOLS: list[dict] = [
         "description": "Write the answer from its typed claims, so each fact is written once: lead (your one to three "
                        "sentences) then the values as one table with citations, relations and counts, the authors' "
                        "readings, what is missing (in each absence's wording) and your own computations, and a Limits "
-                       "line; a claim's says is its sentence. Ids shortened against the graph's prefix. cite: auto "
+                       "line; a claim's says is its sentence. Ids in full. cite: auto "
                        "cites a claim's own record evidence (no locator copied by hand). It checks the answer too, as "
                        "scale_check_answer would: returns markdown and check (summary, the failing claims' reasons, and "
                        "the numbers, records and absences in your lead and limits that no claim backs); fix what check "

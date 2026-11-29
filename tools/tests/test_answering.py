@@ -349,7 +349,9 @@ def test_an_answer_rendered_from_its_claims_writes_each_fact_once_and_is_covered
               {"kind": "own", "text": "523 K", "note": "250 °C converted"}]
     r = answering.render_answer(doc, claims, "One test ran at 250 °C.", "Three tests in this graph.")
     md = r["markdown"]
-    assert "| t1 | temperature | 250 °C | [~" in md and md.rstrip().endswith(f"(~ stands for {r['id_prefix']})")
+    assert "| t1 | temperature | 250 °C | [ex:r/test/t1, p. 1]" in md and "~" not in md   # no ~: Markdown strikes ~a~
+    short = answering.render_answer(doc, claims, "One test ran at 250 °C.", short_ids=True)
+    assert short["markdown"].rstrip().endswith(f"(~ stands for {short['id_prefix']})")
     assert "Not found by these routes: No test above 900 °C was found." in md and "523 K (250 °C converted)" in md
     assert answering.coverage(md, claims + [{"kind": "own", "text": "900", "note": "a threshold"}], doc)["complete"]
 
@@ -451,7 +453,7 @@ def test_a_rendered_value_keeps_its_sentence_and_shows_a_bound_or_status(doc, sp
               {**base, "value": {"lower": 200, "unit": "°C"}},
               {**base, "value": {"status": "not_reported"}}]
     md = answering.render_answer(doc, claims, "Lead.")["markdown"]
-    assert "- The copper test ran hottest. [~" in md and "| ≥ 200 °C |" in md and "| not reported |" in md
+    assert "- The copper test ran hottest. [ex:r/test/t1" in md and "| ≥ 200 °C |" in md and "| not reported |" in md
     assert "None" not in md
 
 

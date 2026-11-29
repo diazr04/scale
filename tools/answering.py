@@ -785,14 +785,15 @@ def _cites(c: dict, prefix: str | None, rid: str | None = None) -> str:
     return " ".join(dict.fromkeys(out))
 
 
-def render_answer(doc: dict, claims: list[dict], lead: str, limits: str | None = None, short_ids: bool = True,
+def render_answer(doc: dict, claims: list[dict], lead: str, limits: str | None = None, short_ids: bool = False,
                   spec: dict | None = None, search: Callable[..., dict] | None = None, graph=None,
                   evidence_index=None) -> dict:
     """An answer written from its typed claims, so each fact is written once: the lead (the writer's own sentences),
     then the values as one table (record, what, the value as reported, its citation), the relations and counts, the
     authors' readings, what is missing (each absence in the wording its claim states) and the writer's own
-    computations, then a Limits line. A claim's ``says`` is its sentence where it gives one. Ids are shortened against
-    the graph's common prefix (~), said once. A claim's ``cite: auto`` is filled from its record's evidence. With the
+    computations, then a Limits line. A claim's ``says`` is its sentence where it gives one. Ids are written in full
+    (``short_ids`` shortens them against the graph's common prefix as ~, said once: in Markdown a pair of single tildes
+    reads as a strikethrough, so only for text no Markdown renderer reads). A claim's ``cite: auto`` is filled from its record's evidence. With the
     schema (``spec``) the claims are checked as check_answer checks them, and the lead and Limits (the writer's own
     words) for numbers, records and absences no claim backs: returns {markdown, id_prefix, check}, where check holds
     the summary, each failing claim's reasons and that coverage, so one call writes and checks the answer."""

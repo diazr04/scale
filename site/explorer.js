@@ -10,7 +10,10 @@ import { closedLevels, gate as egressGate, approve as egressApprove } from "./eg
 import { draw as drawChart, specFrom, choices, csvHeader, sha256Hex, digestCheck, splitFacets, targetOf, shown as shownValue } from "./analyze.js";
 const $ =(id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const md = (s) => DOMPurify.sanitize(marked.parse(String(s || "")));
+// a single ~ is literal: an id shortened with ~ (~us1681751a/...) or "~250 °C" is never a strikethrough (marked reads
+// ~a~ as one); ~~ and code spans are left as written
+const tildes = (s) => s.split(/(`+[^`]*`+)/).map((x, i) => (i % 2 ? x : x.replace(/(?<![~\\])~(?!~)/g, "\\~"))).join("");
+const md = (s) => DOMPurify.sanitize(marked.parse(tildes(String(s || ""))));
 const KIND_PALETTE = ["#5b8def", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6", "#06b6d4", "#f43f5e", "#84cc16", "#0ea5e9", "#d946ef", "#fbbf24", "#22c55e"];
 const EDGE_PALETTE = ["#7c3aed", "#0891b2", "#ea580c", "#16a34a", "#db2777", "#0284c7", "#ca8a04", "#9333ea", "#0d9488", "#dc2626", "#65a30d", "#2563eb"];
 const NODE_R_MIN = 7, NODE_R_MAX = 40, NODE_R_STEP = 3.3;   // a node's radius from its own links only
