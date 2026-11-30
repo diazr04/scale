@@ -288,7 +288,8 @@ def test_the_explorer_runs_scales_own_tools_and_sends_a_readers_key_only_to_thei
 def test_the_site_publishes_the_leaderboard_with_how_it_scores(built):
     out, res = built
     board = json.loads((out / "data/leaderboard.json").read_text())
-    assert board["commons"] == "graphs/catal-commons" and board["weights"] == {"nodes": 15, "rels": 4, "props": 1}
+    assert board["commons"] == "graphs/catal-commons" and board["weights"] == {"nodes": 1 / 3, "rels": 1 / 3, "props": 1 / 3}
+    assert all(0 <= r["score"] <= 1 for r in board["contributors"])
     assert set(board) == {"commons", "contributors", "recent", "scoring", "weights"} and res["contributors"] == len(board["contributors"])
     assert all(set(r) == {"rank", "github", "score", "nodes", "rels", "props", "first", "last", "contributions"}
                for r in board["contributors"])                   # no level, no count of sources

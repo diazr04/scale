@@ -137,7 +137,7 @@ def test_the_command_reports_writes_and_refuses_a_second_time(tmp_path, folder, 
 
 def test_a_credited_contribution_joins_the_ledger_and_the_leaderboard_ranks_it(tmp_path, folder):
     """Credit is a file the pull request changes: contributors.yaml gains who, which source, the day and the counts;
-    the leaderboard ranks by one score, a fixed weighting of the nodes, rels and props added, then by login."""
+    the leaderboard ranks by one score from 0 to 1, a fixed weighting of the nodes, rels and props added, then by login."""
     assert commons.contributions(folder) == [] and commons.leaderboard(folder) == []
     for name, doi, who, day in (("a", "10.9999/a.1", "Ada", "2026-10-20"), ("b", "10.9999/b.2", "bob", "2026-10-21"),
                                 ("c", "10.9999/c.3", "ada", "2026-10-25")):
@@ -157,10 +157,11 @@ def test_a_credited_contribution_joins_the_ledger_and_the_leaderboard_ranks_it(t
     assert [(b["rank"], b["github"], b["first"], b["last"]) for b in board] == [
         (1, "Ada", "2026-10-20", "2026-10-25"), (2, "bob", "2026-10-21", "2026-10-21")]
     assert board[0]["props"] == rows[0]["props"] + rows[2]["props"] and "sources" not in board[0]
-    assert board[0]["score"] == commons.score(board[0]["nodes"], board[0]["rels"], board[0]["props"])
+    most = {k: max(b[k] for b in board) for k in commons.KEYS}
+    assert board[0]["score"] == commons.score(board[0], most) and all(0 <= b["score"] <= 1 for b in board)
     ledger = folder / "contributors.yaml"                       # one rich paper outranks two thin ones
     data = load_yaml(ledger)
-    data["contributions"][1]["props"] = 100000
+    data["contributions"][1].update(records=10000, links=10000, props=100000)
     ledger.write_text(dump_yaml(data))
     assert [b["github"] for b in commons.leaderboard(folder)] == ["bob", "Ada"]
     w, g, sid = one_source(tmp_path, "d", doi="10.9999/d.4", title="Copper catalysts for methanol synthesis, part d")
@@ -190,10 +191,15 @@ def test_triples_count_evidence_backed_statements_not_bookkeeping():
 
 
 def test_the_score_is_a_fixed_weighting_of_nodes_rels_and_props_and_the_boards_show_the_last_90_days(tmp_path):
-    """Score = 15 nodes + 4 rels + 1 prop, summed over a contributor's contributions; ties are ranked by login; no
-    level, no count of sources, no use weight. A row written before the ledger kept props has them counted from its
-    part; one whose part is missing counts none."""
-    assert commons.WEIGHTS == {"nodes": 15, "rels": 4, "props": 1} and commons.score(2, 3, 4) == 30 + 12 + 4
+    """Score = ⅓ nodes / most nodes + ⅓ rels / most rels + ⅓ props / most props, each a contributor's total over
+    their contributions and the board's largest total: 0 to 1, 1 only for leading in all three, however large the
+    commons grows; ties are ranked by login; no level, no count of sources, no use weight. A row written before the
+    ledger kept props has them counted from its part; one whose part is missing counts none."""
+    assert commons.WEIGHTS == {"nodes": 1 / 3, "rels": 1 / 3, "props": 1 / 3}
+    most = {"nodes": 10, "rels": 20, "props": 40}
+    assert commons.score({"nodes": 10, "rels": 20, "props": 40}, most) == 1
+    assert commons.score({"nodes": 5, "rels": 0, "props": 40}, most) == 0.5
+    assert commons.score({"nodes": 0, "rels": 0, "props": 0}, {"nodes": 0, "rels": 0, "props": 0}) == 0
     part = {"nodes": [{"id": "n1", "props": {"a": 1, "b": 2}}, {"id": "n2"}],
             "links": [{"id": "l1", "props": {"c": 3}}]}
     (tmp_path / "parts/sources").mkdir(parents=True)
@@ -208,10 +214,14 @@ def test_the_score_is_a_fixed_weighting_of_nodes_rels_and_props_and_the_boards_s
     board = commons.boards(tmp_path, today="2026-10-25")
     top = board["contributors"]
     assert [(b["github"], b["score"], b["nodes"], b["rels"], b["props"]) for b in top] == [
-        ("ada", 750 + 800 + 800, 50, 200, 800), ("bob", 15 * 42 + 4 * 151 + 703, 42, 151, 703),
-        ("Ab", 15, 1, 0, 0), ("cy", 15, 1, 0, 0)]                       # a tie: by login, any case
-    assert top[1]["contributions"][1] == {"source": "old", "added": "2025-01-01", "nodes": 2, "rels": 1, "props": 3,
-                                          "score": 30 + 4 + 3}             # props counted from its part
+        ("ada", 1, 50, 200, 800), ("bob", round((42 / 50 + 151 / 200 + 703 / 800) / 3, 4), 42, 151, 703),
+        ("Ab", round(1 / 150, 4), 1, 0, 0), ("cy", round(1 / 150, 4), 1, 0, 0)]   # a tie: by login, any case
+    old = top[1]["contributions"][1]
+    assert {k: old[k] for k in ("source", "nodes", "rels", "props")} == {"source": "old", "nodes": 2, "rels": 1,
+                                                                        "props": 3}   # props counted from its part
+    assert old["score"] == round((2 / 50 + 1 / 200 + 3 / 800) / 3, 4)    # on the contributor's scale
+    # the last 90 days is its own board, scaled by its own leaders
+    assert board["recent"][0]["github"] == "bob" and board["recent"][0]["score"] == 1
     assert not {"level", "sources", "reach", "triples", "completeness"} & set(top[1])
     assert [b["github"] for b in board["recent"]] == ["bob", "Ab", "cy"] and board["recent"][0]["nodes"] == 40
     assert board["scoring"] is commons.SCORING and board["weights"] is commons.WEIGHTS

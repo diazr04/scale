@@ -85,11 +85,13 @@ When a job is done, the page offers **Contribute to the commons**:
 `commons.boards` (`tools/commons.py`, `WEIGHTS` and `SCORING`) scores each contributor; the site publishes it
 (`data/leaderboard.json`), and `GET /leaderboard` returns the same, read from the commons on main:
 
-- **Score** = 15 x nodes + 4 x rels + 1 x props, summed over a contributor's merged sources: the records, the links
-  and the properties (every key of a record's or a link's properties, as the explorer counts them) that each source's
-  part (`parts/sources/<slug>.json`) adds. The weights are fixed so that no one of the three counts outweighs the
-  others by its size alone: a part holds about 3 to 5 links and 10 to 20 properties for each record. Ties are ranked
-  by login. There are no levels or titles, and the number of sources is not counted: one rich source can outweigh
+- **Score** = ⅓ x nodes / most nodes + ⅓ x rels / most rels + ⅓ x props / most props, between 0 and 1. Each count
+  is a contributor's total over their merged sources (the records, the links and the properties, every key of a
+  record's or a link's properties, as the explorer counts them, that each source's part `parts/sources/<slug>.json`
+  adds), divided by the largest total of that count on the board (all time, or the last 90 days): the score stays
+  between 0 and 1 however large the commons grows, and is 1 only for a contributor who leads in all three. The
+  weights are fixed and equal, so that no one count outweighs the others by its size alone. Ties are ranked by
+  login. There are no levels or titles, and the number of sources is not counted: one rich source can outweigh
   several thin ones.
 - Each row shows the contributor's nodes, rels and props and the score, with a bar of the score's three parts; it
   opens their sources. Boards: all time and the last 90 days. The service still counts, for signed-in people, which

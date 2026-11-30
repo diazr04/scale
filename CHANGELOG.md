@@ -3,9 +3,10 @@
 ## Unreleased
 
 - **The contributors' leaderboard ranks by what was added (site, service; no schema change).** Each contributor's row
-  shows the nodes, rels and props their sources added and one score, a fixed weighting of the three (15 x nodes + 4 x
-  rels + 1 x props, `commons.WEIGHTS`, shown on the card), with ties ranked by login. The weights keep any one count
-  from outweighing the others by its size alone. Levels and titles (Curator and the others) are gone, since everyone
+  shows the nodes, rels and props their sources added and one score from 0 to 1, a fixed and equal weighting of the
+  three, each divided by the board's largest total of it (`commons.WEIGHTS`, the formula shown on the card), with ties
+  ranked by login. The score stays between 0 and 1 however large the commons grows, and no one count outweighs the
+  others by its size alone. Levels and titles (Curator and the others) are gone, since everyone
   who contributes curates, and so are the number of sources, the use weight and completeness, which measured the
   contributor less well. `contributors.yaml` now records each contribution's props; older rows have them counted from
   the source's part.

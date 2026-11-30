@@ -279,34 +279,37 @@ async function openCurate() {
     if (h.inbox && token) showInbox();
   } catch (e) { $("curate-schema").innerHTML = `<span class="gx-err">The service did not answer: ${esc(e.message)}</span>`; }
 }
-// The leaderboard: catal-commons' contributors ranked by one score, a fixed weighting of the nodes, rels and props
-// each one added (tools/commons.py, WEIGHTS); the site's copy is data/leaderboard.json, the service's /leaderboard.
+// The leaderboard: catal-commons' contributors ranked by one score from 0 to 1, a fixed weighting of the nodes, rels
+// and props each one added, each scaled by the board's largest total of it (tools/commons.py, WEIGHTS); the site's copy is data/leaderboard.json, the service's /leaderboard.
 let boardData = null, boardTab = "contributors";
 const BOARD_TOP = 20;
 const num = (x) => Number(x || 0).toLocaleString();
 const counts = (r) => `${num(r.nodes)} nodes · ${num(r.rels)} rels · ${num(r.props)} props`;
-function boardWeights() {                         // "15 × nodes + 4 × rels + 1 × props", from the published weights
+const BOARD_KEYS = ["nodes", "rels", "props"];
+const frac = (w) => (Math.abs(w - 1 / 3) < 1e-9 ? "⅓" : Number(w).toFixed(2));
+const score2 = (s) => Number(s || 0).toFixed(2);   // a score is 0 to 1
+function boardWeights() {                         // "⅓ × nodes / most nodes + …", from the published weights
   const w = boardData.weights || {};
-  return ["nodes", "rels", "props"].map((k) => `${num(w[k])} × ${k}`).join(" + ");
+  return BOARD_KEYS.map((k) => `${frac(Number(w[k] || 0))} × ${k} / most ${k}`).join(" + ");
 }
-function boardBar(r, top) {                       // the score's three parts, as a share of the leader's score
+function boardBar(r, most) {                      // the score's three parts, on its 0 to 1 scale (a full bar is 1)
   const w = boardData.weights || {};
-  return ["nodes", "rels", "props"].map((k) => {
-    const part = Number(w[k] || 0) * Number(r[k] || 0);
-    return `<i class="gx-board-${k}" style="width:${top ? (100 * part / top).toFixed(2) : 0}%" title="${num(part)} from ${k}"></i>`;
+  return BOARD_KEYS.map((k) => {
+    const part = most[k] ? Number(w[k] || 0) * Number(r[k] || 0) / most[k] : 0;
+    return `<i class="gx-board-${k}" style="width:${(100 * part).toFixed(2)}%" title="${score2(part)} from ${k}"></i>`;
   }).join("");
 }
-function boardRow(r, top) {
+function boardRow(r, most) {
   const mine = login && r.github.toLowerCase() === login.toLowerCase();
   const sources = (r.contributions || []).map((c) => `<tr><td>${esc(c.source)}</td><td>${esc(c.added)}</td>
-    <td>${num(c.nodes)}</td><td>${num(c.rels)}</td><td>${num(c.props)}</td><td>${num(c.score)}</td></tr>`).join("");
+    <td>${num(c.nodes)}</td><td>${num(c.rels)}</td><td>${num(c.props)}</td><td>${score2(c.score)}</td></tr>`).join("");
   return `<li class="gx-board-row${mine ? " is-me" : ""}">
     <div class="gx-board-main" tabindex="0" role="button" aria-expanded="false">
       <span class="gx-board-rank">${esc(r.rank)}</span>
       <span class="gx-board-who"><a href="https://github.com/${esc(r.github)}" target="_blank" rel="noopener"><img src="https://github.com/${esc(r.github)}.png?size=40" alt="" loading="lazy">${esc(r.github)}</a>${mine ? ` <span class="gx-board-you">you</span>` : ""}
         <span class="gx-board-counts">${counts(r)}</span></span>
-      <span class="gx-board-score" title="${esc(boardWeights())}">${num(r.score)}</span>
-      <span class="gx-board-bar" aria-hidden="true">${boardBar(r, top)}</span>
+      <span class="gx-board-score" title="${esc(boardWeights())}">${score2(r.score)}</span>
+      <span class="gx-board-bar" aria-hidden="true">${boardBar(r, most)}</span>
     </div>
     <div class="gx-board-more" hidden><table class="gx-board-sources"><tr><th>Source</th><th>Merged</th><th>Nodes</th><th>Rels</th><th>Props</th><th>Score</th></tr>${sources}</table></div></li>`;
 }
@@ -316,11 +319,11 @@ function drawBoard() {
     $("board").innerHTML = `<p class="gx-muted">${boardTab === "recent" ? "Nothing merged in the last 90 days yet." : "No contributions are merged yet: the first source you contribute puts you at the top."}</p>`;
     return;
   }
-  const top = rows.slice(0, BOARD_TOP), best = Number(rows[0].score) || 0;
+  const top = rows.slice(0, BOARD_TOP), most = Object.fromEntries(BOARD_KEYS.map((k) => [k, Math.max(0, ...rows.map((r) => Number(r[k]) || 0))]));
   const me = login && rows.find((r, i) => i >= BOARD_TOP && r.github.toLowerCase() === login.toLowerCase());
-  $("board").innerHTML = `<p class="gx-board-formula">Score = ${esc(boardWeights())}
+  $("board").innerHTML = `<p class="gx-board-formula">Score (0 to 1) = ${esc(boardWeights())}
       <span class="gx-board-key"><i class="gx-board-nodes"></i>nodes <i class="gx-board-rels"></i>rels <i class="gx-board-props"></i>props</span></p>
-    <ol class="gx-board-list">${top.map((r) => boardRow(r, best)).join("")}${me ? `<li class="gx-board-gap">…</li>${boardRow(me, best)}` : ""}</ol>`
+    <ol class="gx-board-list">${top.map((r) => boardRow(r, most)).join("")}${me ? `<li class="gx-board-gap">…</li>${boardRow(me, most)}` : ""}</ol>`
     + (rows.length > BOARD_TOP && !me ? `<p class="gx-subtle">${rows.length - BOARD_TOP} more contributors.</p>` : "");
   $("board").querySelectorAll(".gx-board-main").forEach((row) => {
     const toggle = (e) => {

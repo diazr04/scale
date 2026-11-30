@@ -26,7 +26,8 @@ is contributed to a parts folder (docs/graph-parts.md) in four steps, all determ
    who, which source, on which day, the records, links and properties its part adds (``records``, ``links``,
    ``props``), its evidence-backed triples (``triples``: the statements it adds) and how complete it is by the domain
    checklist (``completeness``). ``leaderboard`` ranks the contributors from it by one score, a fixed weighting of
-   the nodes, rels and props they added (``WEIGHTS``, ``SCORING``).
+   the nodes, rels and props they added, each scaled by the board's largest total of it, so that a score is
+   between 0 and 1 (``WEIGHTS``, ``SCORING``).
 
 ``scale graph contribute G --to graphs/catal-commons [--rights R] [--write]`` runs it; the web service opens the pull
 request with the files it returns.
@@ -240,25 +241,28 @@ def props_count(nodes: list[dict], links: list[dict]) -> int:
     return sum(len(r.get("props") or {}) for r in [*nodes, *links])
 
 
-# How the leaderboard scores, in one place (published with it, so that everyone can see what counts). The weights are
-# fixed and chosen so that no one of the three counts outweighs the others by its size alone: in the curated graphs a
-# source part holds about 3 to 5 links and 10 to 20 properties for each record, so 15 per node, 4 per rel and 1 per
-# prop give each of the three a similar share of a typical score. Changing them is a pull request.
-WEIGHTS = {"nodes": 15, "rels": 4, "props": 1}
+# How the leaderboard scores, in one place (published with it, so that everyone can see what counts). Each of the
+# three counts is scaled by the largest total of that count on the board (the leader in nodes has 1 for nodes), and the
+# score is their weighted sum: between 0 and 1 whatever the size of the commons, 1 only for a contributor who leads in
+# all three. The weights are fixed and equal, so that no one count outweighs the others by its size alone. Changing
+# them is a pull request.
+WEIGHTS = {"nodes": 1 / 3, "rels": 1 / 3, "props": 1 / 3}
+KEYS = ("nodes", "rels", "props")
 SCORING = {
-    "score": " + ".join(f"{w} × {k}" for k, w in WEIGHTS.items()) + ", summed over a contributor's merged "
-             "contributions; ties are ranked by GitHub login",
+    "score": "⅓ × nodes / most nodes + ⅓ × rels / most rels + ⅓ × props / most props, between 0 and 1: each count "
+             "is a contributor's total over their merged contributions, divided by the largest total of that count on "
+             "the board (all time, or the last 90 days); ties are ranked by GitHub login",
     "nodes": "the records a contribution adds under its own source (its part of the commons, parts/sources/)",
     "rels": "the links between records that part adds",
     "props": "the properties its records and links carry, as the explorer counts them",
-    "weights": "fixed, so that no one of the three counts outweighs the others by its size alone: a source part "
-               "holds about 3 to 5 links and 10 to 20 properties for each record",
+    "weights": "fixed and equal, so that no one of the three counts outweighs the others by its size alone",
     "recent": "the last 90 days: contributions merged in that time",
 }
 
 
-def score(nodes: int, rels: int, props: int) -> int:
-    return WEIGHTS["nodes"] * nodes + WEIGHTS["rels"] * rels + WEIGHTS["props"] * props
+def score(counts: dict, most: dict) -> float:
+    """The weighted sum of the counts, each divided by the board's largest total of it: 0 to 1 (4 decimals)."""
+    return round(sum(WEIGHTS[k] * (counts[k] / most[k] if most.get(k) else 0) for k in KEYS), 4)
 
 
 def contributions(folder: str | Path) -> list[dict]:
@@ -281,7 +285,8 @@ def _counts(folder: Path, c: dict) -> tuple[int, int, int]:
 
 
 def leaderboard(folder: str | Path, since: str | None = None) -> list[dict]:
-    """The contributors scored by ``WEIGHTS`` and ranked by score, then by login:
+    """The contributors scored by ``WEIGHTS`` (0 to 1, each count scaled by the board's largest total of it) and
+    ranked by score, then by login:
     ``[{rank, github, score, nodes, rels, props, first, last, contributions: [{source, added, nodes, rels, props,
     score}]}]``. ``since`` (a day) keeps only the contributions merged from that day on (the recent board)."""
     folder = Path(folder)
@@ -293,15 +298,17 @@ def leaderboard(folder: str | Path, since: str | None = None) -> list[dict]:
                                                     "props": 0, "first": str(c["added"]), "last": str(c["added"]),
                                                     "contributions": []})
         n, r, p = _counts(folder, c)
-        s = score(n, r, p)
         g["contributions"].append({"source": str(c["source"]), "added": str(c["added"]), "nodes": n, "rels": r,
-                                   "props": p, "score": s})
-        g["score"] += s
+                                   "props": p})
         g["nodes"] += n
         g["rels"] += r
         g["props"] += p
         g["first"], g["last"] = min(g["first"], str(c["added"])), max(g["last"], str(c["added"]))
+    most = {k: max((g[k] for g in by.values()), default=0) for k in KEYS}     # the board's largest totals
     for g in by.values():
+        g["score"] = score(g, most)
+        for x in g["contributions"]:
+            x["score"] = score(x, most)                # its share of the contributor's score, on the same scale
         g["contributions"].sort(key=lambda x: (-x["score"], x["source"]))
     ranked = sorted(by.values(), key=lambda g: (-g["score"], g["github"].lower(), g["github"]))
     return [{"rank": i + 1, **g} for i, g in enumerate(ranked)]
