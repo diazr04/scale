@@ -1,4 +1,5 @@
-"""How often what each contributor added is used: the reach the leaderboard weights a contribution by (commons.SCORING).
+"""How often what each contributor added is used (its reach). The leaderboard does not score it: it ranks by the
+nodes, rels and props added alone (commons.WEIGHTS).
 
 When a signed-in person asks a question, runs a query or searches, every catal-commons record the answer names (its
 id, or the id of the source its evidence cites) is credited to the source that added it. A source's reach is the

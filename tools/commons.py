@@ -23,9 +23,11 @@ is contributed to a parts folder (docs/graph-parts.md) in four steps, all determ
    (``repeats``). The parts must build and the graph must validate, with every quote within the cap, or nothing is
    returned.
 5. **Credit.** With a contributor (a GitHub login), the contribution is added to the folder's ``contributors.yaml``:
-   who, which source, on which day, how many records and links, its evidence-backed triples (``triples``: the
-   statements it adds) and how complete it is by the domain checklist (``completeness``). ``leaderboard`` scores and
-   ranks the contributors from it, and from how often other people's questions use what they added (``SCORING``).
+   who, which source, on which day, the records, links and properties its part adds (``records``, ``links``,
+   ``props``), its evidence-backed triples (``triples``: the statements it adds) and how complete it is by the domain
+   checklist (``completeness``). ``leaderboard`` ranks the contributors from it by one score, a fixed weighting of
+   the nodes, rels and props they added, each scaled by the board's largest total of it, so that a score is
+   between 0 and 1 (``WEIGHTS``, ``SCORING``).
 
 ``scale graph contribute G --to graphs/catal-commons [--rights R] [--write]`` runs it; the web service opens the pull
 request with the files it returns.
@@ -35,7 +37,7 @@ from __future__ import annotations
 
 import copy
 import datetime as _dt
-import math
+import json
 import re
 from pathlib import Path
 
@@ -233,36 +235,34 @@ def completeness(doc: dict, spec: dict) -> float | None:
     return round(done / want, 3) if want else None
 
 
-# How the leaderboard scores (published with it, so that everyone can see what counts). Changing it is a pull request.
+def props_count(nodes: list[dict], links: list[dict]) -> int:
+    """The properties records and links carry, counted as the explorer counts them ("N nodes · N rels · N props"):
+    every key of each one's ``props``."""
+    return sum(len(r.get("props") or {}) for r in [*nodes, *links])
+
+
+# How the leaderboard scores, in one place (published with it, so that everyone can see what counts). Each of the
+# three counts is scaled by the largest total of that count on the board (the leader in nodes has 1 for nodes), and the
+# score is their weighted sum: between 0 and 1 whatever the size of the commons, 1 only for a contributor who leads in
+# all three. The weights are fixed and equal, so that no one count outweighs the others by its size alone. Changing
+# them is a pull request.
+WEIGHTS = {"nodes": 1 / 3, "rels": 1 / 3, "props": 1 / 3}
+KEYS = ("nodes", "rels", "props")
 SCORING = {
-    "score": "the sum, over a contributor's merged contributions, of its triples times its use weight",
-    "triples": "evidence-backed statements: each link between two records and each value a record or link states, "
-               "when it cites evidence, and only what the merge adds: a repeat of what catal-commons holds (a shared "
-               "record, a value or a link it has already) is discarded on merge and never counted; evidence, notes, "
-               "provenance, values not reported and a source's bibliographic details do not count",
-    "use_weight": "1 + log2(1 + reach): 1 when no one has used it yet, 2 at one use, 3 at three, 4 at seven, so that "
-                  "use counts but never swamps the knowledge added",
-    "reach": "the distinct (person, day) pairs in which a signed-in person other than its contributor asked a "
-             "question, ran a query or searched and the answer used one of its records; counted by the web service, "
-             "which keeps no question and only a keyed digest of the login",
-    "completeness": "shown beside the score, never mixed into it: the checklist's should items and evidence patterns "
-                    "filled, of those the source's records call for, weighted by triples",
-    "levels": "by score: Contributor (a merged contribution), Curator (1,000), Senior curator (10,000), Fellow "
-              "(100,000)",
+    "score": "⅓ × nodes / most nodes + ⅓ × rels / most rels + ⅓ × props / most props, between 0 and 1: each count "
+             "is a contributor's total over their merged contributions, divided by the largest total of that count on "
+             "the board (all time, or the last 90 days); ties are ranked by GitHub login",
+    "nodes": "the records a contribution adds under its own source (its part of the commons, parts/sources/)",
+    "rels": "the links between records that part adds",
+    "props": "the properties its records and links carry, as the explorer counts them",
+    "weights": "fixed and equal, so that no one of the three counts outweighs the others by its size alone",
     "recent": "the last 90 days: contributions merged in that time",
 }
-LEVELS = ((100_000, "Fellow"), (10_000, "Senior curator"), (1_000, "Curator"), (0, "Contributor"))
 
 
-def use_weight(reach: int) -> float:
-    return 1 + math.log2(1 + max(0, int(reach)))
-
-
-def level(score: int) -> dict:
-    """The level a score reaches and the next one, with how far it is: ``{name, next, to_next}``."""
-    i = next(i for i, (at, _) in enumerate(LEVELS) if score >= at)
-    nxt = LEVELS[i - 1] if i else None
-    return {"name": LEVELS[i][1], "next": nxt[1] if nxt else None, "to_next": nxt[0] - score if nxt else None}
+def score(counts: dict, most: dict) -> float:
+    """The weighted sum of the counts, each divided by the board's largest total of it: 0 to 1 (4 decimals)."""
+    return round(sum(WEIGHTS[k] * (counts[k] / most[k] if most.get(k) else 0) for k in KEYS), 4)
 
 
 def contributions(folder: str | Path) -> list[dict]:
@@ -271,51 +271,55 @@ def contributions(folder: str | Path) -> list[dict]:
     return list((load_yaml(p) or {}).get("contributions") or []) if p.exists() else []
 
 
-def leaderboard(folder: str | Path, reach: dict[str, int] | None = None, since: str | None = None) -> list[dict]:
-    """The contributors scored by ``SCORING`` and ranked by score, then triples, then the earliest first contribution:
-    ``[{rank, github, score, triples, reach, completeness, sources, records, links, first, last, level,
-    contributions: [{source, added, triples, reach, score, completeness}]}]``. ``reach`` maps a source's slug to the
-    uses of its records by others (the web service counts them; none here); ``since`` (a day) keeps only the
-    contributions merged from that day on (the recent board)."""
-    reach = reach or {}
+def _counts(folder: Path, c: dict) -> tuple[int, int, int]:
+    """A contribution's nodes, rels and props: as the ledger records them; a row written before the ledger kept
+    ``props`` has them counted from its part (parts/sources/<slug>.json), which no later contribution changes."""
+    nodes, rels = int(c.get("records") or 0), int(c.get("links") or 0)
+    if c.get("props") is not None:
+        return nodes, rels, int(c["props"])
+    part = folder / "parts" / "sources" / f"{c['source']}.json"
+    if not part.is_file():
+        return nodes, rels, 0
+    doc = json.loads(part.read_text(encoding="utf-8"))
+    return nodes, rels, props_count(doc.get("nodes") or [], doc.get("links") or [])
+
+
+def leaderboard(folder: str | Path, since: str | None = None) -> list[dict]:
+    """The contributors scored by ``WEIGHTS`` (0 to 1, each count scaled by the board's largest total of it) and
+    ranked by score, then by login:
+    ``[{rank, github, score, nodes, rels, props, first, last, contributions: [{source, added, nodes, rels, props,
+    score}]}]``. ``since`` (a day) keeps only the contributions merged from that day on (the recent board)."""
+    folder = Path(folder)
     by: dict[str, dict] = {}
     for c in contributions(folder):
         if since and str(c["added"]) < since:
             continue
-        g = by.setdefault(str(c["github"]).lower(), {"github": str(c["github"]), "score": 0.0, "triples": 0, "reach": 0,
-                                                    "sources": 0, "records": 0, "links": 0, "_done": 0.0, "_of": 0,
-                                                    "first": str(c["added"]), "last": str(c["added"]),
+        g = by.setdefault(str(c["github"]).lower(), {"github": str(c["github"]), "score": 0, "nodes": 0, "rels": 0,
+                                                    "props": 0, "first": str(c["added"]), "last": str(c["added"]),
                                                     "contributions": []})
-        t, r = int(c.get("triples") or 0), int(reach.get(str(c["source"]), 0))
-        s = t * use_weight(r)
-        g["contributions"].append({"source": str(c["source"]), "added": str(c["added"]), "triples": t, "reach": r,
-                                   "score": round(s), "completeness": c.get("completeness")})
-        g["score"] += s
-        g["triples"] += t
-        g["reach"] += r
-        g["sources"] += 1
-        g["records"] += int(c.get("records") or 0)
-        g["links"] += int(c.get("links") or 0)
-        if c.get("completeness") is not None:
-            g["_done"] += float(c["completeness"]) * t
-            g["_of"] += t
+        n, r, p = _counts(folder, c)
+        g["contributions"].append({"source": str(c["source"]), "added": str(c["added"]), "nodes": n, "rels": r,
+                                   "props": p})
+        g["nodes"] += n
+        g["rels"] += r
+        g["props"] += p
         g["first"], g["last"] = min(g["first"], str(c["added"])), max(g["last"], str(c["added"]))
+    most = {k: max((g[k] for g in by.values()), default=0) for k in KEYS}     # the board's largest totals
     for g in by.values():
-        g["score"] = round(g["score"])
-        g["completeness"] = round(g.pop("_done") / g["_of"], 3) if g["_of"] else None
-        g.pop("_of")
-        g["level"] = level(g["score"])
+        g["score"] = score(g, most)
+        for x in g["contributions"]:
+            x["score"] = score(x, most)                # its share of the contributor's score, on the same scale
         g["contributions"].sort(key=lambda x: (-x["score"], x["source"]))
-    ranked = sorted(by.values(), key=lambda g: (-g["score"], -g["triples"], g["first"], g["github"].lower()))
+    ranked = sorted(by.values(), key=lambda g: (-g["score"], g["github"].lower(), g["github"]))
     return [{"rank": i + 1, **g} for i, g in enumerate(ranked)]
 
 
-def boards(folder: str | Path, reach: dict[str, int] | None = None, today: str | None = None) -> dict:
-    """The leaderboard as the site and the service publish it: all time and the last 90 days, with ``SCORING``."""
+def boards(folder: str | Path, today: str | None = None) -> dict:
+    """The leaderboard as the site and the service publish it: all time and the last 90 days, with ``SCORING`` and
+    ``WEIGHTS``."""
     day = _dt.date.fromisoformat(today) if today else _dt.date.today()
-    return {"scoring": SCORING, "levels": [{"at": at, "name": n} for at, n in reversed(LEVELS)],
-            "with_reach": reach is not None, "contributors": leaderboard(folder, reach),
-            "recent": leaderboard(folder, reach, since=(day - _dt.timedelta(days=90)).isoformat())}
+    return {"scoring": SCORING, "weights": WEIGHTS, "contributors": leaderboard(folder),
+            "recent": leaderboard(folder, since=(day - _dt.timedelta(days=90)).isoformat())}
 
 
 def _ledger_text(folder: Path, contributor: str, slug: str, on: str, records: dict) -> str:
@@ -323,7 +327,7 @@ def _ledger_text(folder: Path, contributor: str, slug: str, on: str, records: di
         raise ScaleError(f"{contributor!r} is not a GitHub login")
     rows = contributions(folder) + [{"github": contributor, "source": slug, "added": on,
                                      "records": records["nodes"], "links": records["links"],
-                                     "triples": records["triples"], "completeness": records["completeness"]}]
+                                     "props": records["props"], "triples": records["triples"], "completeness": records["completeness"]}]
     head = ("# Who contributed each source of this folder, one entry per contribution, added by the pull request that\n"
             "# adds the source (tools/commons.py). The site's leaderboard ranks contributors from it.\n")
     return head + dump_yaml({"contributions": rows})
@@ -450,6 +454,7 @@ def contribute(doc: dict, folder: str | Path, entry: dict, repo: str | Path | No
     mine = [ev for _, _, _, ev in rights.items(built) if ev.get("source") == sid]     # the source's evidence, capped
     new_shared = [n for n in one["shared"]["nodes"] if n["id"] not in have]
     records = {"nodes": len(new_part["nodes"]), "links": len(new_part["links"]),
+               "props": props_count(new_part["nodes"], new_part["links"]),
                "triples": triples(new_part["nodes"] + new_shared, new_part["links"] + new_shared_links)
                + len(new_values),
                "completeness": completeness(doc, spec)}

@@ -18,7 +18,7 @@ import pytest
 from conftest import REPO
 
 sys.path.insert(0, str(REPO / "service"))                 # the scaleweb package, not installed with scale-catal
-from scale import curate, modelview
+from scale import commons, curate, modelview
 from scale.util import load_doc, write_canonical
 from scaleweb import agent, auth, fetch, runner  # noqa: E402
 from scaleweb.inbox import SETTLE_S, Inbox  # noqa: E402
@@ -527,7 +527,7 @@ def test_a_papers_text_is_kept_only_by_its_licence_or_the_users_agreement_and_ca
 def test_answers_credit_the_sources_they_use_once_a_person_a_day_never_the_contributor(tmp_path):
     """A signed-in query, search or question credits each commons source its answer names; a source's reach counts
     distinct (person, day) pairs and never its own contributor; nothing of the question is kept, and the login only
-    as a keyed digest. /leaderboard returns the boards with that reach."""
+    as a keyed digest. /leaderboard returns the boards, scored by the nodes, rels and props added, not by reach."""
     from scaleweb.usage import Usage
     u = Usage(tmp_path / "usage.json", "s" * 32, "scale:commons")
     answer = {"rows": [{"id": "scale:commons/paper-a/test/1", "evidence": [{"source": "scale:commons/source/paper-b"}]},
@@ -542,7 +542,8 @@ def test_answers_credit_the_sources_they_use_once_a_person_a_day_never_the_contr
     assert Usage(tmp_path / "usage.json", "s" * 32, "scale:commons").reach({}) == {"paper-a": 3, "paper-b": 3}
     svc = Service(cfg(tmp_path), repo=REPO)
     st, board, _ = svc.route("GET", "/leaderboard", {}, {}, b"")
-    assert st == 200 and board["with_reach"] and "scoring" in board and "recent" in board
+    assert st == 200 and board["weights"] == commons.WEIGHTS and "scoring" in board and "recent" in board
+    assert "with_reach" not in board and "levels" not in board
 
 
 # ------------------------------------------------------------------------------------------------- the inbox
