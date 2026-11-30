@@ -521,7 +521,7 @@ def test_add_a_source_is_one_dialog_for_any_source_and_keeps_the_work(tmp_path):
     worker = (REPO / "site/worker.js").read_text()
     # one dialog: a file (drop or pick: PDF, text, CSV, Excel, graph, bundle) or a DOI, and one line on privacy
     assert 'id="add-dialog"' in page and 'id="add-file"' in page and 'id="add-doi"' in page and ".xlsx" in page
-    assert "nothing is uploaded" in page and "never contributed" in page
+    assert "nothing is uploaded" in page and "until you press Contribute" in page     # a public one, signed in with GitHub
     assert "addsource.js" in site.PAGES and '"./addsource.js"' in site.STAMPED["explorer.js"]
     # what a file is, the Python router says (scale.addsource.detect, through scale.pagelab in the worker)
     assert 'op === "lab"' in worker and "from scale import pagelab" in worker and 'lab("detect"' in add
@@ -689,6 +689,20 @@ def test_each_graph_has_one_level_from_one_table_decided_by_what_its_document_sa
     assert {k: out[k] for k in docs} == {"public": "personal", "project": "team", "consortium": "team", "institution": "private",
                                          "embargoed": "private", "none": "private", "mixed": "team"}
     assert out["commons"] == "commons" and out["example"] == "example" and "synthetic" in out["synth"]
+
+
+def test_a_public_private_graph_is_contributed_signed_in_one_file_per_source():
+    """Add a source's graphs go to catal-commons only by Contribute, only when public, only signed in with GitHub, and
+    as one file per source (the intake takes one source a file); the pull request is kept with the working copy."""
+    js = (REPO / "site/explorer.js").read_text()
+    worker = (REPO / "site/worker.js").read_text()
+    add = (REPO / "site/addsource.js").read_text()
+    contribute = js[js.index("async function contribute()"):js.index("async function contribute()") + 1600]
+    assert "labOf(B.entry)" in contribute and "contributeSignedIn()" in contribute and "!GH_LOGIN" in contribute
+    assert contribute.index("graphLevels()") < contribute.index("labOf(B.entry)")       # public only, checked first
+    assert 'level === "personal" && GH_LOGIN' in js and "for (const [i, f] of files.entries())" in js
+    assert "commons.contribution_files(" in worker and '"files": files' in worker
+    assert 'prUrl: l.prUrl || ""' in add and "async function contributed(id, url)" in add
 
 
 def test_each_pinned_schema_version_is_published_whole(built):
