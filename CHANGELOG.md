@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **catal-commons pins the current schema (graphs; no schema change).** The commons was moved by `scale graph upgrade
+  --write` from the version it was started under to the current one, every record id kept; no step rewrites a record or
+  asks the checklist for more. The intake takes a contribution at or below the commons' version, so graphs made in the
+  explorer at the current version can be contributed.
 - **Contribute a private graph made with Add a source (explorer, tools; no schema change).** A graph made in the
   explorer whose access is public shows Contribute on its row; it signs the reader in with GitHub and opens a pull
   request under their login with one file per source in `graphs/catal-commons/incoming/` (`commons.contribution_files`:
