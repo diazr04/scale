@@ -890,7 +890,7 @@ def add(source: str | None, into: str | Path, repo: Path | None = None, finish_f
     return res
 
 
-MAX_SOURCES = 10                                   # sources in one run of scale add-source (and one batch of the explorer)
+MAX_SOURCES = 5                                    # files or DOIs in one run of scale add-source (one upload batch of the explorer)
 
 
 def add_many(sources: list[str], into: str | Path, repo: Path | None = None, **opts) -> dict:
@@ -900,7 +900,7 @@ def add_many(sources: list[str], into: str | Path, repo: Path | None = None, **o
     if not sources:
         _fail("give one or more sources")
     if len(sources) > MAX_SOURCES:
-        _fail(f"at most {MAX_SOURCES} sources in one run ({len(sources)} given): add the others in another run")
+        _fail(f"at most {MAX_SOURCES} files or DOIs in one run ({len(sources)} given): add the others in another run")
     order = {"graph": 0, "table": 1, "document": 2}
 
     def route(s: str) -> int:

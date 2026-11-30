@@ -601,7 +601,7 @@ def test_a_batch_takes_up_to_ten_sources_of_any_kind_into_one_private_graph():
     js = (REPO / "site/explorer.js").read_text()
     add = (REPO / "site/addsource.js").read_text()
     # several files at once (the picker and a drop), at most MAX_BATCH, the others named as left out
-    assert '<input type="file" id="add-file" multiple' in page and "export const MAX_BATCH = 10;" in add
+    assert '<input type="file" id="add-file" multiple' in page and "export const MAX_BATCH = 5;" in add
     assert "files.slice(room)" in add and "left out" in add and 'data-remove="' in add
     # each file's kind (paper, table, graph, bundle, a download, a DOI) and its state, one row each
     for x in ('paper: "paper"', 'table: "table"', 'graph: "graph"', 'bundle: "bundle"', 'confirm: "needs your confirmation"',
