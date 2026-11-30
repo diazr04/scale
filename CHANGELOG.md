@@ -8,6 +8,14 @@
   (`graphparts.parts_root`) says where a folder's parts are: a folder still kept in `parts/` (the methanol graph, the
   examples, data repositories) is read and written in that layout, a new folder is flat, and a folder holding both
   headers is refused. `scale graph contribute`, the web service and the intake name the files in the folder's layout.
+- **The contributors' leaderboard ranks by what was added (site, service; no schema change).** Each contributor's row
+  shows the nodes, rels and props their sources added and one score from 0 to 1, a fixed and equal weighting of the
+  three, each divided by the board's largest total of it (`commons.WEIGHTS`, the formula shown on the card), with ties
+  ranked by login. The score stays between 0 and 1 however large the commons grows, and no one count outweighs the
+  others by its size alone. Levels and titles (Curator and the others) are gone, since everyone
+  who contributes curates, and so are the number of sources, the use weight and completeness, which measured the
+  contributor less well. `contributors.yaml` now records each contribution's props; older rows have them counted from
+  the source's part.
 - **Add a source uploads 5 files at a time; a contributed file up to GitHub's limit (site, tools, service; no schema
   change).** Add a source and `scale add-source` take up to 5 files or DOIs in one batch (were 10); a .zip counts as
   one file. This limits an upload, not what is contributed: a contribution to catal-commons may hold any number of
