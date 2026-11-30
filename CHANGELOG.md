@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Every graph in graphs/ has one layout (graphs, docs; no schema change).** Each folder holds its parts directly
+  (`header.json`, `shared.json`, `sources/`), `README.md`, `rights.yaml`, `stewardship.yaml`, `contributors.yaml`,
+  `questions.yaml` and `literature/`, with `queries/` and `use-cases/` where it has them; only catal-commons takes
+  contributions (`incoming/`). The methanol graph moves its parts out of `parts/` (its built graph unchanged), its
+  frozen corpus into `literature/sources.json`, and its schema upgrade report into `docs/upgrades/`, and gains an
+  empty `contributors.yaml`. `tools/tests/test_graphs.py` checks the layout of every graph.
 - **One methanol graph: the public-domain example leaves the repository (examples, graphs, tools, service, docs,
   governance; no schema change).** `examples/methanol-synthesis-public/`, the public-domain part of the methanol graph
   with its PDFs and page texts, is removed, so the repository and the graph explorer hold one methanol graph,
