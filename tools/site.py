@@ -76,11 +76,12 @@ def questions(folder: Path) -> list[dict]:
 
 def graphs(repo: Path) -> list[tuple[str, str, dict]]:
     """(id, origin, document) for every graph the site offers: the curated graphs (``graphs/*``), each built from its
-    parts. A folder of parts with no source yet is left out; the examples (``examples/``, the domain's synthetic ones)
-    are not offered."""
+    parts. A folder of parts with no source yet is left out, except catal-commons, which is offered from its start (its
+    steward and project only) so that the first source can be contributed to it; the examples (``examples/``, the
+    domain's synthetic ones) are not offered."""
     out = []
     for folder in sorted(p for p in (repo / layout.GRAPHS).glob("*") if graphparts.is_parts_folder(p)):
-        if any((graphparts.parts_root(folder) / graphparts.SOURCES).glob("*.json")):
+        if folder.name == "catal-commons" or any((graphparts.parts_root(folder) / graphparts.SOURCES).glob("*.json")):
             out.append((folder.name, f"{layout.GRAPHS}/{folder.name}", graphparts.build_folder(folder)))
     return out
 

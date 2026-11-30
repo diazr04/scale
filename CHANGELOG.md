@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **catal-commons starts again from its steward and project (graphs, site; no schema change).** Its one source, that
+  source's rights entry and its contribution are removed, so that contributions are tested from an empty commons, one
+  source at a time. Its literature folder keeps the topic vocabulary only: the saved CO2 reduction filter and the
+  catalysis index's query tool and guide are removed. The explorer offers catal-commons from its start, without a
+  source, so that its first source can be contributed.
 - **A graph kept as parts holds them in its own folder (tools, graphs, service; no schema change).** The parts
   (`header.json`, `shared.json`, `sources/<slug>.json`) sit beside the folder's README, rights and stewardship instead
   of one redundant level down in `parts/`; catal-commons is moved (history kept, its built graph unchanged). One rule
