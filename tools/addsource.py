@@ -890,7 +890,7 @@ def add(source: str | None, into: str | Path, repo: Path | None = None, finish_f
     return res
 
 
-MAX_SOURCES = 10                                   # sources in one run of scale add-source (and one batch of the explorer)
+MAX_SOURCES = 5                                    # sources in one run of scale add-source (and one batch of the explorer)
 
 
 def add_many(sources: list[str], into: str | Path, repo: Path | None = None, **opts) -> dict:

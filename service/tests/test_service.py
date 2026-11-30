@@ -962,7 +962,7 @@ class IntakeGitHub(FakeGitHub):
         if method == "GET" and path == "/pulls/7":
             return {"number": 7, "user": {"login": "reader"}, "head": {"sha": "head-sha", "repo": {"full_name": "reader/scale"}}}
         if method == "GET" and path == "/pulls/7/files?per_page=100":
-            return [{"filename": self.path, "status": "added"}]
+            return [{"filename": p, "status": "added"} for p in (self.path if isinstance(self.path, list) else [self.path])]
         if method == "POST" and path == "/issues/7/comments":
             self.comments.append((token, body["body"]))
             return {}
@@ -1011,3 +1011,13 @@ def test_the_intake_refuses_anything_but_a_graph_under_incoming(tmp_path):
         gh = IntakeGitHub(text, path)
         out = intake.intake(7, "trace-ai-org/scale", "read-token", "bot-token", repo_root=REPO, request=gh)
         assert out["state"] == "refused" and not gh.pulls and not gh.closed and "Not folded" in gh.comments[-1][1]
+
+
+def test_the_intake_takes_at_most_five_sources_and_files_up_to_githubs_limit(tmp_path):
+    """A contribution is a batch a person reviews at once: at most five sources, as one batch of Add a source; a file
+    may be as large as GitHub keeps one (100 MiB)."""
+    from scaleweb import intake
+    assert intake.MAX_SOURCES == 5 and intake.MAX_BYTES == 100 * 2**20
+    gh = IntakeGitHub(contributed_graph(tmp_path), [f"graphs/catal-commons/incoming/p{i}.json" for i in range(6)])
+    out = intake.intake(7, "trace-ai-org/scale", "read-token", "bot-token", repo_root=REPO, request=gh)
+    assert out["state"] == "refused" and not gh.pulls and "6 sources in one contribution: at most 5" in gh.comments[-1][1]

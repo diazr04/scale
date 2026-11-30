@@ -5,7 +5,8 @@ opens GitHub's upload page for ``graphs/catal-commons/incoming/``: GitHub opens 
 own login, which is their credit. This intake then, for that pull request:
 
 1. reads its files as data (never running anything from it): only ``graphs/catal-commons/incoming/<name>.json``,
-   each a scale-catal graph of one source, at most ``MAX_BYTES``;
+   each a scale-catal graph of one source, at most ``MAX_BYTES`` (GitHub's limit for one file), and at most
+   ``MAX_SOURCES`` of them in one pull request (a batch a person reviews at once);
 2. folds each into catal-commons with ``scale graph contribute`` (``commons.contribute``), crediting the pull
    request's author: the source is taken as in copyright (``RIGHTS``), so no quote is kept, and the commons must build
    and validate with it; a source the commons holds, or an open contribution proposes, is said and not added again;
@@ -36,7 +37,8 @@ from .github import BRANCH_PREFIX, RAW, Repo, http
 
 COMMONS = "graphs/catal-commons"
 INCOMING = re.compile(rf"{COMMONS}/incoming/[A-Za-z0-9][A-Za-z0-9._ ()-]{{0,150}}\.json")
-MAX_BYTES = 8_000_000
+MAX_BYTES = 100 * 2**20                            # GitHub refuses a file larger than 100 MiB
+MAX_SOURCES = 5                                   # sources in one contribution, as in one batch of Add a source
 # A graph contributed by pull request: nobody verified its source's licence, so it is taken as in copyright.
 RIGHTS = {"class": "in_copyright", "licence": "not verified",
           "basis": "contributed by pull request from a reader's own curation; the source's licence was not verified, so "
@@ -60,7 +62,7 @@ def _graphs(repo: Repo, pr: dict, request: Callable) -> tuple[list[tuple[str, di
         url = f"{RAW}/{head['repo']['full_name']}/{head['sha']}/{urllib.parse.quote(path)}"
         text = request("GET", url, repo.token, None, raw=True)
         if len(text.encode("utf-8")) > MAX_BYTES:
-            problems.append(f"`{path}`: larger than {MAX_BYTES // 1_000_000} MB")
+            problems.append(f"`{path}`: larger than {MAX_BYTES // 2**20} MiB, GitHub's limit for one file")
             continue
         try:
             doc = json.loads(text)
@@ -72,6 +74,9 @@ def _graphs(repo: Repo, pr: dict, request: Callable) -> tuple[list[tuple[str, di
             problems.append(f"`{path}`: not a scale-catal graph of one source")
             continue
         out.append((path, doc))
+    if len(out) > MAX_SOURCES:
+        problems.append(f"{len(out)} sources in one contribution: at most {MAX_SOURCES}; contribute the others in "
+                        "another pull request")
     if not out and not problems:
         problems.append("no graph found")
     return out, problems

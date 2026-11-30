@@ -192,7 +192,7 @@ export async function forget(id) { try { await idbDo("readwrite", (s) => s.delet
 export async function kept() { try { return (await idbDo("readonly", (s) => s.getAll())) || []; } catch { return []; } }
 
 // ------------------------------------------------------------------------------------------ the private graphs
-export const MAX_BATCH = 10;                   // sources in one batch of Add a source
+export const MAX_BATCH = 5;                   // sources in one batch of Add a source
 export const labs = new Map();                  // id -> { id, entry, text, doc, manifest, saved, kept, steps }
 export const unsaved = () => [...labs.values()].filter((l) => !l.saved);
 

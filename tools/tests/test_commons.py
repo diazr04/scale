@@ -268,7 +268,7 @@ def test_two_links_of_the_same_ends_and_type_that_state_different_things_are_bot
 
 
 def test_a_graph_of_several_sources_is_contributed_one_file_per_source():
-    """The explorer's Contribute on a private graph of up to ten sources: the intake takes one source per file, so the
+    """The explorer's Contribute on a private graph of up to five sources: the intake takes one source per file, so the
     graph goes as one graph per source, each with the shared records of its own namespace it reaches; a data file's
     records that belong to no source are left out and counted, never folded in as shared records."""
     parts = graphparts.read_parts(REPO / "graphs/methanol-synthesis-pre1966")

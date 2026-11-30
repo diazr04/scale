@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A batch is five sources (site, tools, service; no schema change).** Add a source and `scale add-source` take up to 5
+  sources at once (were 10), and a contribution to catal-commons is at most 5 sources, the batch a person reviews at
+  once: the intake refuses a pull request of more, and the explorer's Contribute says so before it opens one. A
+  contributed file may be as large as GitHub keeps one, 100 MiB (was 8 MB).
 - **A graph's origin and its visibility are two facts (site; no schema change).** The badge beside a graph's title says
   where it comes from (Commons, Example, Local); its details' Visibility says who may read it (Public, Consortium, Team,
   Private, with an icon), read from the strictest access of its header and records whatever its origin, Private

@@ -7,7 +7,7 @@
 // Search, query plans and descriptions run SCALE's own code in a worker (worker.js).
 import { readBundle } from "./bundle.js";
 import { closedLevels, gate as egressGate, approve as egressApprove } from "./egress.js";
-import { addSource, labs, unsaved } from "./addsource.js";
+import { addSource, labs, unsaved, MAX_BATCH } from "./addsource.js";
 import { draw as drawChart, specFrom, choices, csvHeader, sha256Hex, digestCheck, splitFacets, targetOf, shown as shownValue } from "./analyze.js";
 const $ =(id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -851,6 +851,7 @@ async function contributeWithToken(win = null) {   // win: the sign-in window, w
     const lab = labOf(B.entry);
     const { files, left_out: left } = await rpc({ op: "contribution", text: JSON.stringify(B.doc) });
     if (!files.length) throw new Error("this graph holds no source to contribute (a data file on its own belongs to no source yet)");
+    if (files.length > MAX_BATCH) throw new Error(`this graph holds ${files.length} sources: a contribution takes at most ${MAX_BATCH}, the batch a person reviews at once`);
     const c = files[0];
     const title = B.doc.graph?.title || c.slug;
     step("checking your GitHub token");
