@@ -3857,7 +3857,7 @@
       "label": "Project",
       "props": {
         "name": "Methanol synthesis before 1966",
-        "note": "The methanol-synthesis benchmark graph, curated from the historical literature on methanol synthesis from CO/CO2 + H2: graphs/methanol-synthesis-pre1966, whose public-domain part, with its PDFs, is examples/methanol-synthesis-public.",
+        "note": "The methanol-synthesis benchmark graph, curated from the historical literature on methanol synthesis from CO/CO2 + H2: graphs/methanol-synthesis-pre1966.",
         "origin": "curated"
       }
     }

@@ -155,7 +155,7 @@ def find_repo_root(start: str | os.PathLike | None = None) -> Path:
         for p in [c, *c.parents]:
             if (p / "scale-release.yaml").exists() and (p / "releases").is_dir():
                 return p
-    # installed wheel: releases, skills and examples are bundled as package data (see setup.py)
+    # installed wheel: releases, skills and the synthetic examples are bundled as package data (see setup.py)
     bundled = Path(__file__).resolve().parent / "_data"
     if (bundled / "scale-release.yaml").exists():
         return bundled

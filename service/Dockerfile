@@ -1,6 +1,6 @@
 # The SCALE web service (service/README.md). Build from the repository root:
 #   docker build -f service/Dockerfile -t scale-web .
-# The image holds the repository (the schema, the skills, the public example) and runs scale-catal from it.
+# The image holds the repository (the schema, the skills, the methanol graph) and runs scale-catal from it.
 FROM python:3.12-slim
 
 RUN apt-get update \

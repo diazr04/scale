@@ -1,7 +1,7 @@
 """A first look at one paper's graph: what it recorded, how it answers SCALE's three use cases, and what a person
 should check (``scale source digest``; the first-paper skill shows it to a new contributor).
 
-The digest reads only documents and is deterministic. Its three answers are the use cases of examples/methanol-synthesis-public/use-cases/:
+The digest reads only documents and is deterministic. Its three answers are the use cases of graphs/methanol-synthesis-pre1966/use-cases/:
 
 1. **conditions and outcomes**: every catalytic test with its catalyst, the conditions and the results as recorded;
 2. **has this been done?**: each catalyst (by its elements, O and H left out) and reaction of the paper looked up in
@@ -163,15 +163,12 @@ def _reference(paths: list[Path]) -> dict:
 
 
 def default_references(repo: Path | None) -> list[Path]:
-    """The graphs SCALE holds: graphs/* in a checkout, else the public example the package carries."""
-    out = []
-    if repo and (repo / "graphs").is_dir():
-        from .graphparts import is_parts_folder
-        out = [g for g in sorted((repo / "graphs").iterdir()) if is_parts_folder(g)]
-    if not out:
-        ex = Path(__file__).parent / "_data/examples/methanol-synthesis-public"
-        out = [ex] if ex.is_dir() else ([repo / "examples/methanol-synthesis-public"] if repo else [])
-    return [p for p in out if p.exists()]
+    """The graphs SCALE holds: graphs/* in a checkout; none in an installed package, which carries no curated graph
+    (``--against`` names one)."""
+    if not (repo and (repo / "graphs").is_dir()):
+        return []
+    from .graphparts import is_parts_folder
+    return [g for g in sorted((repo / "graphs").iterdir()) if is_parts_folder(g)]
 
 
 def digest(doc: dict, references: list[Path], validation: dict | None = None) -> dict:
@@ -297,7 +294,7 @@ def render(d: dict, limit: int = 40) -> str:
             "## Next", "",
             "- **Look at it:** open the graph file in the [graph explorer](https://trace-ai-org.github.io/scale/) (*open a graph file*).",
             "- **Ask it questions:** `scale graph query <graph> <plan>`; the plans in "
-            "`examples/methanol-synthesis-public/use-cases/` are starting points.",
+            "`graphs/methanol-synthesis-pre1966/use-cases/` are starting points.",
             "- **Share it:** when the review sheet is clear, the agent runs `scale source finish <folder> --public` and "
             "shows you the contribution to catal-commons; a SCALE reviewer approves the pull request, with credit to you."]
     return "\n".join(out) + "\n"

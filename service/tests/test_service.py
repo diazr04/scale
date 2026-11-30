@@ -27,7 +27,7 @@ from scaleweb.config import Config  # noqa: E402
 
 TEXT = ("[page 1]\nResults. The copper catalyst gave 42 % selectivity to methanol at about 250 °C.\n\n"
         "[page 2]\nWe conclude that copper is the active phase.\n")
-PUBLIC = REPO / "examples" / "methanol-synthesis-public"
+PUBLIC = REPO / "graphs" / "methanol-synthesis-pre1966"
 
 
 class Model:

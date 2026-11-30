@@ -56,7 +56,7 @@ def test_every_example_question_finds_evidence(built):
             assert len(hits) == 5 and hits[0]["score"] > 0.3, (e["id"], q["question"])
 
 
-def test_the_package_is_the_wheels_without_the_examples(built):
+def test_the_package_is_the_wheels(built):
     out, res = built
     with zipfile.ZipFile(out / site.PACKAGE_ZIP) as z:
         names = set(z.namelist())
@@ -64,8 +64,8 @@ def test_the_package_is_the_wheels_without_the_examples(built):
         code = sum(i.compress_size for i in z.infolist() if not i.filename.startswith("scale/_data/releases/"))
     assert {"scale/api.py", "scale/passages.py", "scale/_data/domain/graph/scale-catal.yaml",
             "scale/_data/core/graph/kernel.yaml", "scale/_data/skills/query-graph/SKILL.md"} <= names
-    # what a wheel leaves out (layout.BUNDLE_IGNORE), and the real examples, which the page reads as data instead
-    assert not any(n.startswith("scale/_data/examples/") or n.split("/")[-1].startswith("test_") or n.endswith(".pyc")
+    # what a wheel leaves out (layout.BUNDLE_IGNORE), and no curated graph (the page reads graphs/ as data instead)
+    assert not any(n.startswith(("scale/_data/examples/", "scale/_data/graphs/")) or n.split("/")[-1].startswith("test_") or n.endswith(".pyc")
                    for n in names)
     assert code < 5_000_000 and res["package_bytes"] > code
 
