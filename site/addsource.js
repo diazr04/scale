@@ -192,7 +192,7 @@ export async function forget(id) { try { await idbDo("readwrite", (s) => s.delet
 export async function kept() { try { return (await idbDo("readonly", (s) => s.getAll())) || []; } catch { return []; } }
 
 // ------------------------------------------------------------------------------------------ the private graphs
-export const MAX_BATCH = 10;                   // sources in one batch of Add a source
+export const MAX_BATCH = 5;                    // files (or DOIs) uploaded in one batch of Add a source; a .zip is one
 export const labs = new Map();                  // id -> { id, entry, text, doc, manifest, saved, kept, steps }
 export const unsaved = () => [...labs.values()].filter((l) => !l.saved);
 
@@ -262,7 +262,7 @@ export function addSource(env) {
   }
 
   // ---------------------------------------------------------------------------------------- the dialog: a batch
-  // Up to MAX_BATCH sources at once (files of any kind, DOIs), all into ONE private graph, made once when the batch
+  // Up to MAX_BATCH files at once (of any kind, a .zip one of them, or DOIs), all into ONE private graph, made once when the batch
   // starts: graphs and bundles merge first (no questions), then each table is confirmed in turn (or skipped), then each
   // paper is curated with the reader's key. A failure is that file's; the rest go on. Each file's outcome is kept and
   // the batch ends with one summary. While it runs, the files not yet added are noted in this browser, so that a reload
@@ -370,9 +370,9 @@ export function addSource(env) {
       $("batch-clear").onclick = reset;
       $("batch-start").onclick = () => run();
     }
-    $("add-file-name").textContent = `${B.items.length} of ${MAX_BATCH} sources chosen · drop or choose more`;
+    $("add-file-name").textContent = `${B.items.length} of ${MAX_BATCH} files chosen · drop or choose more`;
     $("add-drop").classList.toggle("has-file", !!B.items.length);
-    $("batch-note").innerHTML = (B.dropped.length ? `<span class="gx-card-warn">At most ${MAX_BATCH} sources a batch: left out ${esc(B.dropped.join(", "))}. Add them in another batch.</span> ` : "")
+    $("batch-note").innerHTML = (B.dropped.length ? `<span class="gx-card-warn">At most ${MAX_BATCH} files a batch (a .zip is one): left out ${esc(B.dropped.join(", "))}. Add them in another batch.</span> ` : "")
       + `All of them go into one private graph. Graphs merge first, then each table is shown for you to confirm (or skip), then each paper is curated.`;
     $("batch-list").innerHTML = rows(true);
     $("batch-list").querySelectorAll("[data-remove]").forEach((b) => (b.onclick = () => { B.items = B.items.filter((x) => x.key !== b.dataset.remove); if (!B.items.length) B.dropped = []; renderPick(); }));

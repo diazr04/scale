@@ -226,8 +226,8 @@ def test_the_command_takes_several_sources_into_one_document_up_to_ten(tmp_path,
     code = main(["--repo", str(REPO), "add-source", "other.json", "kinetics.csv", "--into", "h.json"])
     out = capsys.readouterr().out
     assert code == 1 and "1 of 2 sources added into h.json: PARTIAL" in out and "other.json: graph" in out
-    assert main(["--repo", str(REPO), "add-source", *(["kinetics.csv"] * 11), "--into", "g.json"]) not in (0, None)
-    assert "at most 10 sources" in "".join(capsys.readouterr())
+    assert main(["--repo", str(REPO), "add-source", *(["kinetics.csv"] * 6), "--into", "g.json"]) not in (0, None)
+    assert "at most 5 files or DOIs" in "".join(capsys.readouterr())
 
 
 def test_a_file_that_did_not_go_in_leaves_the_private_graph(tmp_path):

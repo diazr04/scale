@@ -8,5 +8,6 @@ file there, then **Propose changes** and **Create pull request**.
 
 The commons intake (`.github/workflows/commons-intake.yml`, `service/scaleweb/intake.py`) reads the file as data,
 folds it into catal-commons with `scale graph contribute` (the source taken as in copyright: no quote kept), opens the
-fold pull request crediting you, and closes yours. A person reviews and merges the fold pull request. Nothing stays in
+fold pull request crediting you, and closes yours. A pull request may hold any number of sources, one file each; a file may be as large
+as GitHub keeps one (100 MiB). A person reviews and merges the fold pull request. Nothing stays in
 this folder.

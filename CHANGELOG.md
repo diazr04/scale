@@ -10,6 +10,10 @@
   who contributes curates, and so are the number of sources, the use weight and completeness, which measured the
   contributor less well. `contributors.yaml` now records each contribution's props; older rows have them counted from
   the source's part.
+- **Add a source uploads 5 files at a time; a contributed file up to GitHub's limit (site, tools, service; no schema
+  change).** Add a source and `scale add-source` take up to 5 files or DOIs in one batch (were 10); a .zip counts as
+  one file. This limits an upload, not what is contributed: a contribution to catal-commons may hold any number of
+  sources, and each contributed file may be as large as GitHub keeps one, 100 MiB (was 8 MB).
 - **A graph's origin and its visibility are two facts (site; no schema change).** The badge beside a graph's title says
   where it comes from (Commons, Example, Local); its details' Visibility says who may read it (Public, Consortium, Team,
   Private, with an icon), read from the strictest access of its header and records whatever its origin, Private
