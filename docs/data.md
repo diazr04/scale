@@ -99,6 +99,9 @@ same badge, colour and definition everywhere (the list, its details, the Into pi
 | Team | not public, shared beyond your lab: access `project` or `consortium` |
 | Private | not public, your lab only: access `institution` or `embargoed` |
 
+Its details' **Visibility** says who may read it, from the same strictest access: **Public** (`public`), **Consortium**
+(`consortium`), **Team** (`project`) or **Private** (`institution`, or `embargoed` until its date).
+
 A private graph's or an opened file's level is read from its document (the strictest access of its header and records,
 as the egress gate reads it), never from where it came from; **Unsaved** is a state shown beside the level, not a level. **Private**: everything runs in the browser and nothing is uploaded; a
 private graph is never contributed (it has no Contribute button); a model reads something only with your own key and

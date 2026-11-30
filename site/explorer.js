@@ -70,6 +70,18 @@ const LEVELS = {
   team: { label: "Team", colour: "#d97706", tip: "Team: not public; shared beyond your lab, with your project or consortium (access project or consortium)" },
   private: { label: "Private", colour: "#e0457b", tip: "Private: not public; your lab only (access institution or embargoed)" },
 };
+// Who may read a graph (the details' Visibility): the strictest access of its header and records, as the egress gate
+// reads it; a graph the site ships is public (docs/data.md).
+const VISIBILITY = {
+  public: ["Public", "Public: anyone may read it (access public)"],
+  consortium: ["Consortium", "Consortium: any institution in a project of the graph (access consortium)"],
+  project: ["Team", "Team: the graph's project (access project)"],
+  institution: ["Private", "Private: the contributing institutions only, your lab (access institution, or embargoed until its date)"],
+};
+function visibilityOf(e) {
+  const doc = levelKey(e) === "commons" || levelKey(e) === "example" ? null : docOf(e);
+  return VISIBILITY[doc ? closedLevels(doc).at(-1) || "public" : levelKey(e) === "private" ? "institution" : "public"];
+}
 const levelCache = new WeakMap();
 function docOf(e) {
   const L = labOf(e);
@@ -1045,13 +1057,12 @@ function renderGraphs() {
 }
 function details() {
   const B = G.base || G;                          // in the schema view, the facts are still the graph's
-  const g = B.doc.graph || {}, e = B.entry, [label, , tip, level] = levelOf(e), L = labOf(e);
-  const access = (g.stewardship || {}).access || (level === "personal" || level === "commons" || level === "example" ? "public" : "institution");
+  const g = B.doc.graph || {}, e = B.entry, [, , , level] = levelOf(e), L = labOf(e), [seen, tip] = visibilityOf(e);
   const facts = [
     ["Type", `<a href="#" id="graph-show" title="Show the graph on the canvas">Knowledge graph</a>${G.base ? "" : ` <span class="gx-subtle">(shown)</span>`}${synthetic(e) ? ` <span class="gx-warn" title="made up to show the format, not evidence about the world">synthetic example</span>` : ""}`],
     ["Size", `${B.doc.nodes.length.toLocaleString()} nodes · ${B.doc.links.length.toLocaleString()} rels · ${B.props.toLocaleString()} props`],
     g.version ? ["Release", esc(g.version)] : null,
-    ["Visibility", `<span title="${esc(tip)}">${esc(label)}</span> · access ${esc(access)}${L?.prUrl ? ` · <a href="${esc(L.prUrl)}" target="_blank" rel="noopener">contributed</a>` : L && level !== "personal" ? ` <span class="gx-subtle" title="Only a graph whose access is public goes to catal-commons, a public repository: make it with access public (Personal) to contribute it">(not public: no Contribute)</span>` : ""}`],
+    ["Visibility", `<span title="${esc(tip)}">${esc(seen)}</span>${L?.prUrl ? ` · <a href="${esc(L.prUrl)}" target="_blank" rel="noopener">contributed</a>` : L && level !== "personal" ? ` <span class="gx-subtle" title="Only a graph whose access is public goes to catal-commons, a public repository: make it with access public (Personal) to contribute it">(not public: no Contribute)</span>` : ""}`],
     L ? ["Saved", L.saved ? `Download started${L.savedAt ? ` ${esc(new Date(L.savedAt).toLocaleString())}` : ""} <span class="gx-subtle">(keep the zip)</span>` : `<span class="gx-warn">Not downloaded</span>${L.kept ? " · a working copy in this browser" : " · this tab only"}`] : null,
     g.created || g.date ? ["Created", esc(g.created || g.date)] : null,
     e.windowed ? null : ["Checksum", B.sha ? `<span class="gx-sha" title="sha256 ${esc(B.sha)}">${esc(B.sha.slice(0, 12))}…</span>` : "…"],

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A graph's Visibility says who may read it (site; no schema change).** The details' Visibility row reads Public,
+  Consortium, Team or Private, from the strictest access of the graph's header and records, instead of repeating the
+  level's badge and the raw access value.
 - **catal-commons pins the current schema (graphs; no schema change).** The commons was moved by `scale graph upgrade
   --write` from the version it was started under to the current one, every record id kept; no step rewrites a record or
   asks the checklist for more. The intake takes a contribution at or below the commons' version, so graphs made in the
