@@ -131,6 +131,8 @@ body[data-resizing] { cursor: col-resize; user-select: none; }
 .gx-graph-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gx-graph-scope { flex: none; font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 5px; cursor: help;
   color: var(--dot); border: 1px solid color-mix(in oklab, var(--dot) 35%, transparent); }
+.gx-vis { display: inline-flex; align-items: center; gap: 4px; cursor: help; }
+.gx-vis-icon { flex: none; color: var(--muted); }
 .gx-graph-detail { margin: 2px 0 8px 25px; padding-left: 11px; border-left: 1px solid var(--line); animation: gxIn .16s ease both; }
 @keyframes gxIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 .gx-facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
@@ -394,7 +396,7 @@ button.gx-add-graph { width: 100%; font: inherit; color: inherit; cursor: pointe
 .gx-contrib { margin-bottom: 10px; }
 @media (max-width: 520px) { .gx-done-stats { grid-template-columns: repeat(2, 1fr); } }
 
-/* a personal graph's title line: its Contribute button sits before its label, over the row's right end */
+/* a public local graph's title line: its Contribute button sits before its badge, over the row's right end */
 .gx-graph-row { position: relative; }
 .gx-graph-actions { position: absolute; top: 0; right: 9px; height: 34px; display: flex; align-items: center; gap: 8px; pointer-events: none; }
 .gx-graph-actions > * { pointer-events: auto; }
