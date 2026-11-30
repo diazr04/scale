@@ -1,7 +1,7 @@
 # Graphs
 
-The knowledge graphs SCALE curates and shares. `examples/` holds worked examples
-that anyone can reproduce from their files; `graphs/` holds the graphs that grow.
+The knowledge graphs SCALE curates and shares; the methanol-synthesis graph is the repository's one real example
+(the synthetic examples are in `domain/examples/`).
 
 | folder | what it is |
 |---|---|
@@ -28,8 +28,8 @@ read the folder as one graph: `scale graph validate graphs/<name>`, `scale graph
 
 ## Each source's rights are respected
 
-- **No source texts.** No PDF or text of a source in copyright is committed; a public-domain source's PDF may be
-  (`examples/methanol-synthesis-public/pdfs/`).
+- **No source texts.** No PDF or page text of a source is committed, the public-domain ones included; each source
+  is identified in `sources.json` by its identifiers and its PDF's sha256.
 - **No quoted text of a source in copyright.** Every `rights.yaml` here sets `limits: {quote_chars: 0,
   source_chars: 0}`: a quote from a source in copyright (or one whose rights are unknown) is withheld, kept only as
   its sha256 and length with its locator, and anyone who holds the source restores it (`scale evidence

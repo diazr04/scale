@@ -16,7 +16,7 @@ from scaleweb import agent, auth, runner  # noqa: E402
 from scaleweb.app import Service  # noqa: E402
 from scaleweb.config import Config  # noqa: E402
 
-PUBLIC = REPO / "examples" / "methanol-synthesis-public"
+PUBLIC = REPO / "graphs" / "methanol-synthesis-pre1966"
 CANARY = "CANARY-5d0e2b-unpublished-catalyst"
 PLAN = {"match": {"label": "Catalyst", "as": "c"}, "return": ["c.name"], "limit": 500}
 
@@ -39,7 +39,7 @@ class Sink:
 
 
 def private_graph():
-    """The public example with its header made project-only and one catalyst named by a canary."""
+    """The public methanol graph with its header made project-only and one catalyst named by a canary."""
     g = load_doc(PUBLIC)
     g["graph"]["stewardship"] = {"access": "project", "project": "lab:project/a"}
     cat = next(n for n in g["nodes"] if n["label"] == "Catalyst")

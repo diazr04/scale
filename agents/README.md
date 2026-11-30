@@ -30,8 +30,8 @@ Then ask your agent, for example:
 - *"Has CO2 hydrogenation to methanol over Cu–Zn been reported before 1966?"*
 - *"Which methanol catalysts were found nearly inactive, and why?"*
 
-The graphs are `graphs/methanol-synthesis-pre1966` (105 sources) and `examples/methanol-synthesis-public` (its 55
-public-domain sources, with full quotes). Each answer the agent gives should cite source, page and quote.
+The graph is `graphs/methanol-synthesis-pre1966` (105 sources; the 55 public-domain ones quoted in full, the others
+with their locators and no quoted text). Each answer the agent gives should cite source, page and quote.
 
 ## Without MCP
 

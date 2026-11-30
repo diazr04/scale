@@ -5,15 +5,15 @@
 * the pages of ``site/``: ``index.html`` (the graph explorer) and ``publication.html`` (one source into a graph,
   which needs the web service, service/README.md);
 * ``data/graphs.json``, the graphs the explorer offers, and ``data/graphs/<id>.json``: the curated graphs
-  (``graphs/*``), each built from its parts as ``scale graph build`` does (the examples are not offered);
+  (``graphs/*``), each built from its parts as ``scale graph build`` does (the synthetic examples are not offered);
 * ``data/query-graph.md``, the query-graph skill, which a question asked in the page follows;
 * ``data/schemas/<version>.json``, each schema version an offered graph pins, as its labels (module, properties) and
   link types (module, from, to), so the explorer says how much of the schema a graph uses and shows the whole of it;
 * ``data/leaderboard.json``, the contributors of catal-commons ranked by the nodes, rels and props they added (``commons.WEIGHTS``)
   (``commons.boards``: all time and the last 90 days, with how scoring works; the reach of each source is the web
   service's to count, so the page asks the service for it when one is set up);
-* ``py/scale-py.zip``, the ``scale`` package with the data a wheel bundles (``layout.BUNDLE``, without the repository's
-  examples), which the page runs in Pyodide: a search, a plan or a description in the page is the same code as
+* ``py/scale-py.zip``, the ``scale`` package with the data a wheel bundles (``layout.BUNDLE``), which the page runs
+  in Pyodide: a search, a plan or a description in the page is the same code as
   ``scale graph search``, ``scale graph query`` and ``scale graph describe``, and gives the same rows.
 
 Nothing in DIR is committed; the pages workflow (.github/workflows/pages.yml) builds and publishes it.
@@ -35,9 +35,6 @@ from .util import ScaleError, write_canonical
 SITE = "site"
 PAGES = ("index.html", "explorer.css", "explorer.js", "analyze.js", "addsource.js", "bundle.js", "egress.js", "layout.js", "worker.js", "publication.html", "app.js", "config.js", "style.css")
 PACKAGE_ZIP = "py/scale-py.zip"
-#: The bundled items the page never reads (the real examples' parts, texts and PDFs are tens of MB; their graphs are
-#: offered as data instead).
-NOT_IN_PACKAGE = (layout.EXAMPLES,)
 
 
 def _entry(doc: dict, gid: str, origin: str) -> dict:
@@ -76,8 +73,7 @@ def questions(folder: Path) -> list[dict]:
 
 def graphs(repo: Path) -> list[tuple[str, str, dict]]:
     """(id, origin, document) for every graph the site offers: the curated graphs (``graphs/*``), each built from its
-    parts. A folder of parts with no source yet is left out; the examples (``examples/``, the domain's synthetic ones)
-    are not offered."""
+    parts. A folder of parts with no source yet is left out; the domain's synthetic examples are not offered."""
     out = []
     for folder in sorted(p for p in (repo / layout.GRAPHS).glob("*") if graphparts.is_parts_folder(p)):
         if any((graphparts.parts_root(folder) / graphparts.SOURCES).glob("*.json")):
@@ -86,8 +82,8 @@ def graphs(repo: Path) -> list[tuple[str, str, dict]]:
 
 
 def package_zip(repo: Path, target: Path) -> int:
-    """The ``scale`` package as a wheel lays it out (``scale/*.py`` and ``scale/_data/``), without tests and without
-    NOT_IN_PACKAGE; returns the number of files."""
+    """The ``scale`` package as a wheel lays it out (``scale/*.py`` and ``scale/_data/``), without tests; returns
+    the number of files."""
     ignore = layout.bundle_ignore(repo)
     n = 0
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -97,8 +93,6 @@ def package_zip(repo: Path, target: Path) -> int:
                 z.write(f, f"scale/{f.name}")
                 n += 1
         for item in layout.BUNDLE:
-            if item in NOT_IN_PACKAGE:
-                continue
             src = repo / item
             if src.is_file():
                 z.write(src, f"scale/_data/{item}")

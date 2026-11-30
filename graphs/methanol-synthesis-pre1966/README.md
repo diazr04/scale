@@ -8,16 +8,18 @@ research data (`access: public`) maintained by SCALE's researchers, valid under 
 **Each source is quoted only as far as its rights allow** (`rights.yaml`): the 55 public-domain sources (US patents,
 works published before 1931) keep every quote; the 50 sources in copyright keep none. Their quotes are withheld
 (`limits: {quote_chars: 0, source_chars: 0}`): each evidence item keeps its source and locator, and its note keeps
-the quote's sha256 and length, so anyone holding the source restores it (`scale evidence rehydrate`). No PDF is
-committed; the public-domain sources' PDFs and page texts are in
-[`examples/methanol-synthesis-public/`](../../examples/methanol-synthesis-public/README.md), which is exactly this
-graph's public-domain part (a test checks it).
+the quote's sha256 and length, so anyone holding the source restores it (`scale evidence rehydrate`). No PDF or
+page text of any source is in the repository, the public-domain ones included: the graph keeps their quotes and
+locators, and `sources.json` identifies each source and its PDF's sha256.
 
 | file | content |
 |---|---|
 | `parts/` | the graph: `header.json`, `shared.json` (261 shared records) and `sources/<slug>.json` (105 sources) |
 | `sources.json` | the frozen corpus: all 178 candidate sources with their status under the cutoff and the scope (105 `in_scope`, 10 held-out targets, 58 not retrieved, 4 off scope, 1 after the cutoff), and for each in-scope source its PDF's sha256. `scale corpus check sources.json` checks it. |
 | `rights.yaml`, `stewardship.yaml` | each source's rights, and who curated the graph for which project |
+| `queries/*.yaml` | the graph's questions as query plans: q1 236 rows, q2 71, q2b 88, q3 70, q4 135, q5 104, q6 5 |
+| `use-cases/*.yaml` | SCALE's three use cases as query plans (catalyst search accounting for conditions, "has this been done?", negative results), their answers pinned by `tools/tests/test_use_cases.py` |
+| `questions.yaml` | the questions the graph explorer suggests |
 
 A slug is the source's DOI with `/` written as `-` (`10.1021/ie50225a025` → `10.1021-ie50225a025`); a patent without
 a DOI uses its number (`us1625925a`), a thesis or report its corpus id (`hid-20028`). Source records are
@@ -26,7 +28,8 @@ a DOI uses its number (`us1625925a`), a thesis or report its corpus id (`hid-200
 ```bash
 G=graphs/methanol-synthesis-pre1966
 scale graph validate $G                                     # 0 errors
-scale graph query $G examples/methanol-synthesis-public/queries/q1-copper-lower-temperature.yaml --format markdown
+scale graph query $G $G/queries/q1-copper-lower-temperature.yaml --format markdown
+scale graph split $G --out public-domain --sources @slugs.txt   # a part of it, e.g. its public-domain sources
 ```
 
 ## The cutoff
@@ -47,15 +50,15 @@ repository in #28, and is back here with no quoted text of a source in copyright
 
 ## Schema version
 
-Curated under scale-catal 0.2.0; upgraded to 0.8.2 with `scale graph upgrade`, together with its public part
-([`examples/methanol-synthesis-public/`](../../examples/methanol-synthesis-public/README.md)). The upgrade is
+Curated under scale-catal 0.2.0; upgraded to 0.8.2 with `scale graph upgrade`, together with its public-domain
+part, which was then kept apart with its PDFs and page texts (it has since left the repository). The upgrade is
 mechanical: every record id is kept, the 0.2.1 → 0.3.0 migration rule moved 47 `HAS_COMPONENT.fraction` values given
 in a mass or amount unit to `amount` (39 of them in the public part), every other step only raised the version, and the graph validates with 0 errors.
-Every query plan of the example answers as before.
+Every query plan answered as before.
 
 ### Re-reading for 0.8.2 (2026-11-20)
 
-The 55 public-domain sources, whose page texts are in the example, were re-read where 0.8.2 asks for more than the
+The 55 public-domain sources, from their page texts (then kept in the repository), were re-read where 0.8.2 asks for more than the
 0.2.0 curation recorded. Only the cited passages and the sentences that could settle each gap were read, and nothing
 was filled from convention:
 

@@ -94,7 +94,7 @@ scale source digest <folder> --out <folder>/digest.md
 ```
 
 In a checkout of the repository the digest looks the paper up in every graph in `graphs/`; elsewhere pass
-`--against <clone>/graphs/methanol-synthesis-pre1966` (or another graph) or it uses the public example the package carries.
+`--against <clone>/graphs/methanol-synthesis-pre1966` (or another graph); the installed package carries no curated graph.
 
 Present, in this order and briefly:
 

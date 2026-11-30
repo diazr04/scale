@@ -6,6 +6,8 @@ import subprocess
 import sys
 
 from conftest import REPO
+from scale import graphparts as gp
+from scale import rights
 from scale import valuecheck as vc
 from scale.util import load_doc
 
@@ -99,8 +101,13 @@ def test_nested_values_and_bounds_are_checked():
     assert "≤ 2 %" in vc.review_sheet(res)
 
 
-def test_the_public_methanol_example_has_few_transcription_flags():
-    res = vc.check_document(load_doc(REPO / "examples/methanol-synthesis-public"))
+def test_the_methanol_graphs_public_domain_sources_have_few_transcription_flags():
+    """Its 55 public-domain sources, quoted in full and re-read against their page texts, cut out of the graph."""
+    g = REPO / "graphs/methanol-synthesis-pre1966"
+    parts, classes = gp.read_parts(g), rights.load_rights(g / "rights.yaml")
+    pd = [slug for slug, p in parts["sources"].items() if classes[p["source"]]["class"] == "public_domain"]
+    res = vc.check_document(gp.build(gp.subset(parts, pd)))
+    assert len(pd) == 55
     assert res["values"] > 3000
     assert res["checks_failed"]["value_vs_as_reported"] <= 10          # each a real case for a person (OCR, mapping)
     assert res["counts"]["ok"] / res["values"] > 0.8

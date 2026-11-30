@@ -18,8 +18,8 @@ Query SCALE **before** answering from memory or the web when the question is one
 | "Why didn't this work?", "Which catalysts were inactive?", "What poisons / deactivates…?" | **negative results** | `use-cases/uc3-negative-results.yaml`, `uc3b-why-it-failed.yaml` |
 | "What evidence supports this mechanism / active site?", "Do sources disagree on…?" | claims and their evidence | `domain/competency/cq-16-activity-assignments.yaml` |
 
-The worked plans are in `examples/methanol-synthesis-public/use-cases/` in the repository and in the installed
-package (`scale_domains` lists more example plans, the competency questions).
+The worked plans are in `graphs/methanol-synthesis-pre1966/use-cases/` in the repository (`scale_domains` lists more
+example plans, the competency questions).
 
 Do **not** query SCALE for general chemistry or textbook knowledge, for topics outside the curated graphs (check
 `scale_status` and the graph's `title` and `description`), or to look up a single paper you already have open.

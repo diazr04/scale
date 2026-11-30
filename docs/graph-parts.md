@@ -24,7 +24,7 @@ folder's parts are.
 - **A source's records** are its Source record (`<ns>/source/<slug>`) and every record whose id starts with
   `<ns>/<slug>/`: its catalysts, samples, tests, conditions, claims.
 - **Shared records** are all others. Sources refer to them by id (`ex:msyn/species/zno`), and that shared id is
-  what connects the sources in the built graph: 39 of the 55 sources of the public methanol example point to the same ZnO.
+  what connects the sources in the built graph: 65 of the 105 sources of the methanol graph point to the same ZnO.
 - **A link** goes with the source of its first endpoint that belongs to one; a link between two shared records is
   shared. A link between the records of two sources has no part yet and is refused.
 - **Every part states the schema version** it follows, which must be the header's.
@@ -41,12 +41,13 @@ scale graph validate DIR                             # any command reads DIR as 
 
 `build` is deterministic, and it refuses a record in the wrong part, an id used twice, a part at another schema
 version or a link to a record no part holds. Splitting a graph and building it back gives the same document: the
-public methanol example (55 sources) does, and so does the full methanol graph (105 sources, 261 shared records,
+methanol graph does (105 sources, 261 shared records,
 [`graphs/methanol-synthesis-pre1966/`](../graphs/methanol-synthesis-pre1966/README.md)).
 
 A subset (`--sources`) keeps the sources named, the shared records they reach (through their links, then through
 links between shared records) and those the header names, and keeps in shared records only the evidence of those
-sources. [`examples/methanol-synthesis-public/`](../examples/methanol-synthesis-public/README.md) is such a subset.
+sources: `scale graph split graphs/methanol-synthesis-pre1966 --out DIR --sources @list.txt` cuts out, for example,
+its public-domain sources.
 
 ## Next
 
