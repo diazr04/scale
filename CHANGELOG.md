@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-- **A graph's Visibility says who may read it (site; no schema change).** The details' Visibility row reads Public,
-  Consortium, Team or Private, from the strictest access of the graph's header and records, instead of repeating the
-  level's badge and the raw access value.
+- **A graph's origin and its visibility are two facts (site; no schema change).** The badge beside a graph's title says
+  where it comes from (Commons, Example, Local); its details' Visibility says who may read it (Public, Consortium, Team,
+  Private, with an icon), read from the strictest access of its header and records whatever its origin, Private
+  (unverified) when the page cannot read it. Contribute shows on a Local graph whose visibility is Public. The Add a
+  source picker names both, and its access choices use the same words.
 - **catal-commons pins the current schema (graphs; no schema change).** The commons was moved by `scale graph upgrade
   --write` from the version it was started under to the current one, every record id kept; no step rewrites a record or
   asks the checklist for more. The intake takes a contribution at or below the commons' version, so graphs made in the

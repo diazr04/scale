@@ -344,7 +344,7 @@ def test_a_readers_own_key_curates_a_pdf_in_the_browser_with_the_services_tools(
     # its label (personal, in the site's green); without the service it says it is to come
     rows = js[js.index("function renderGraphs("):js.index("function details(")]
     assert "contribButton()" in rows and 'class="gx-graph-actions"' in rows
-    assert '(level === "personal" ? contribButton() : "")' in rows
+    assert '(canContribute(e) ? contribButton() : "")' in rows
     # without the service, Contribute downloads the graph with every quote withheld and opens GitHub's upload page for
     # catal-commons/incoming/, where the reader proposes it under their own login; the repository's intake folds it in
     gh = js[js.index("async function contributeOnGitHub("):js.index("async function contribute(")]
@@ -365,9 +365,9 @@ def test_a_readers_own_key_curates_a_pdf_in_the_browser_with_the_services_tools(
     assert "/compare/main...${encodeURIComponent(me.login)}:${encodeURIComponent(branch)}?expand=1" in tok
     assert "win.location = compare" in tok and 'gh("POST", `/repos/${REPO}/pulls`' not in tok and "watchForPullRequest(" in tok
     assert "e.origin !== from" in js and "e.data.nonce !== nonce" in js
-    assert "curated-download" not in js and "contrib-box" not in js and '["Visibility", `<span title="${esc(tip)}">${esc(seen)}</span>' in js
+    assert "curated-download" not in js and "contrib-box" not in js and '["Visibility", `${visibilityText(e)}' in js
     # Visibility says who may read the graph (Public, Consortium, Team, Private), never the level's badge again
-    assert all(f'["{v}", "{v}: ' in js for v in ("Public", "Consortium", "Team", "Private")) and "· access ${" not in js
+    assert "· access ${" not in js and '["Origin", originBadge(e)]' in js
     # once a pull request to catal-commons exists, the label reads catal-commons and links it; the by-hand route
     # changes nothing, since only GitHub knows whether the file was uploaded
     assert ">Catal-Commons</a>" in rows and "sentToCommons()" in rows
@@ -639,58 +639,69 @@ def test_analyze_is_the_toolbar_twin_of_add_a_source():
     assert ".gx-curate-open span" in css and '.gx-curate-open[aria-disabled="true"]' in css
 
 
-def test_each_graph_has_one_level_from_one_table_decided_by_what_its_document_says(tmp_path):
+def test_a_graphs_origin_and_its_visibility_are_two_facts_never_mixed(tmp_path):
+    """The badge beside a graph's title says where it comes from (Commons, Example, Local); its details' Visibility says
+    who may read it (Public, Consortium, Team, Private), read from its document whatever its origin; no word is shared."""
     js = (REPO / "site/explorer.js").read_text()
     css = (REPO / "site/explorer.css").read_text()
-    table = js[js.index("const LEVELS = {"):js.index("const levelCache")]
-    # five levels, each with its label, colour and one-line definition; "curated" is no level
-    labels = re.findall(r'label: "([^"]+)"', table)
-    assert labels == ["Catal-Commons", "Example", "Personal", "Team", "Private"] and table.count("tip: ") == 5
-    assert len(set(re.findall(r'colour: "([^"]+)"', table))) == 5 and '"curated"' not in js and "SCOPE" not in js
-    # the shared graph and the shipped examples by where they come from; any other by its document, as the egress gate
-    # reads it (closedLevels): none closed Personal, institution Private, else Team; unknown is the strictest
-    lk = js[js.index("function levelKey("):js.index("const synthetic")]
-    assert 'return "commons"' in lk and 'return "example"' in lk and "closedLevels(doc)" in lk
-    assert '!closed.length ? "personal" : closed.includes("institution") ? "private" : "team"' in lk and 'if (!doc) return "private"' in lk
-    # one casing: as the table writes it, never upper-cased; every badge carries its definition; Unsaved stays apart
+    table = js[js.index("const ORIGINS = {"):js.index("function originKey(")]
+    origins = re.findall(r'label: "([^"]+)"', table)
+    assert origins == ["Commons", "Example", "Local"] and table.count('tip: "Origin: ') == 3
+    assert len(set(re.findall(r'colour: "([^"]+)"', table))) == 3 and '"curated"' not in js and "SCOPE =" not in js
+    vis = js[js.index("const VISIBILITY = {"):js.index("const accessCache")]
+    words = re.findall(r'^  \w+: \["([^"]+)"', vis, re.M)
+    assert words == ["Public", "Consortium", "Team", "Private", "Private (unverified)"]
+    assert not set(origins) & set(words) and "LEVELS" not in js and "levelOf" not in js and "levelBadge" not in js
+    assert all(i in vis for i in ("GLOBE", "PEOPLE", "LOCK"))
+    # one casing, as the table writes it; every badge carries its definition; Unsaved stays apart, a dot on the badge
     assert "text-transform: uppercase" not in css[css.index(".gx-graph-scope {"):css.index(".gx-graph-detail")]
-    assert 'title="${esc(tip)}' in js and "${levelBadge(e, !L.saved)}" in js and "levelBadge(e)" in js
-    # Unsaved is a dot on the level's badge (its tooltip and its label kept), so a title keeps its room; graphs of one
-    # title are told apart by their order
+    assert 'title="${esc(tip)}' in js and "${originBadge(e, !L.saved)}" in js and "originBadge(e)" in js
     assert 'class="gx-badge-unsaved" role="img" aria-label="Unsaved, not downloaded"' in js and ".gx-graph-scope.is-unsaved" in css
     assert "`(${nth.get(e)}) ${e.title}`" in js
-    # Contribute only on a Personal graph; a synthetic example says so in its tooltip; the picker names the level
-    assert '(level === "personal" ? contribButton() : "")' in js and "synthetic: made up to show the format" in js
+    # Contribute only on a local graph whose every record is public; the picker names origin and visibility apart
+    assert 'const canContribute = (e) => originKey(e) === "local" && accessKey(e) === "public";' in js
+    assert '(canContribute(e) ? contribButton() : "")' in js and "SYNTHETIC_TIP" in js
     add = (REPO / "site/addsource.js").read_text()
-    assert "env.levelLabel(l.entry)" in add and '["institution", "Private: your lab only (access institution)"]' in add
+    assert "(Local · ${esc(env.visibilityLabel(l.entry))})" in add and '["institution", "Private: your lab only (access institution)"]' in add
+    assert "Personal" not in add and '"Team: the project\'s members (access project)"' in add and '["consortium", "Consortium: ' in add
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")
-    # the rule, run on documents of each access: the explorer's own functions, with the egress module's closedLevels,
-    # each document given as the one a reader opened from a file
-    src = js[js.index("const LEVELS = {"):js.index("const levelBadge")]
-    mod = tmp_path / "levels.mjs"
+    # the rules, run with the explorer's own functions and the egress module's closedLevels
+    src = js[js.index("const ORIGINS = {"):js.index("const canContribute")] + js[js.index("const canContribute"):].split("\n", 1)[0]
+    mod = tmp_path / "origins.mjs"
     mod.write_text(f"import {{ closedLevels }} from {json.dumps((REPO / 'site/egress.js').as_uri())};\n"
-                   "let own = null; const G = null, labOf = () => null; export function setOwn(o) { own = o; }\n"
-                   + src + "\nexport { levelOf };\n")
+                   "const esc = (s) => String(s); let own = null, G = null; const labOf = () => null;\n"
+                   "export function setOwn(o) { own = o; } export function setOpen(g) { G = g; }\n"
+                   + src + "\nexport { originOf, accessKey, canContribute };\n")
     st = lambda **k: {"graph": {"stewardship": k} if k else {}, "nodes": [], "links": []}   # noqa: E731
     docs = {"public": st(access="public"), "project": st(access="project"), "consortium": st(access="consortium"),
             "institution": st(access="institution"), "none": st(),
             "embargoed": st(access="embargoed", embargo_until="2999-01-01", access_after_embargo="public"),
+            "lifted": st(access="embargoed", embargo_until="2000-01-01", access_after_embargo="public"),
             "mixed": {**st(access="public"), "nodes": [{"id": "x", "label": "Sample", "props": {"stewardship": {"access": "project"}}}]}}
     script = (f"import * as M from {json.dumps(mod.as_uri())};\n"
               f"const docs = {json.dumps(docs)}, out = {{}};\n"
-              "for (const [k, d] of Object.entries(docs)) { const e = { id: k, from: '' }; M.setOwn({ entry: e, doc: d }); out[k] = M.levelOf(e)[3]; }\n"
-              "out.commons = M.levelOf({ id: 'catal-commons', from: 'graphs/catal-commons' })[3];\n"
-              "out.example = M.levelOf({ id: 'm', from: 'graphs/methanol' })[3];\n"
-              "out.synth = M.levelOf({ id: 's', from: 'domain/x', data_status: 'synthetic_example' })[2];\n"
+              "for (const [k, d] of Object.entries(docs)) { const e = { id: k, from: '' }; M.setOwn({ entry: e, doc: d });"
+              " out[k] = [M.originOf(e)[3], M.accessKey(e), M.canContribute(e)]; }\n"
+              "M.setOwn(null);\n"
+              "const c = { id: 'catal-commons', from: 'graphs/catal-commons' }; out.commons = [M.originOf(c)[3], M.accessKey(c)];\n"
+              "M.setOpen({ entry: c, doc: docs.mixed }); out.commonsOpen = [M.accessKey(c), M.canContribute(c)];\n"
+              "out.example = M.originOf({ id: 'm', from: 'graphs/methanol' })[3];\n"
+              "out.file = M.originOf({ id: 'f', from: '' })[3];\n"
+              "out.synth = M.originOf({ id: 's', from: 'domain/x', data_status: 'synthetic_example' })[2];\n"
               "console.log(JSON.stringify(out));")
     run = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
     assert run.returncode == 0, run.stderr
     out = json.loads(run.stdout)
-    assert {k: out[k] for k in docs} == {"public": "personal", "project": "team", "consortium": "team", "institution": "private",
-                                         "embargoed": "private", "none": "private", "mixed": "team"}
-    assert out["commons"] == "commons" and out["example"] == "example" and "synthetic" in out["synth"]
+    assert {k: out[k] for k in docs} == {
+        "public": ["local", "public", True], "project": ["local", "project", False],
+        "consortium": ["local", "consortium", False], "institution": ["local", "institution", False],
+        "embargoed": ["local", "institution", False], "none": ["local", "institution", False],
+        "lifted": ["local", "public", True], "mixed": ["local", "project", False]}
+    # the commons is never contributed; its visibility is read from its document once open, unverified before
+    assert out["commons"] == ["commons", "unverified"] and out["commonsOpen"] == ["project", False]
+    assert out["example"] == "example" and out["file"] == "local" and "Synthetic" in out["synth"]
 
 
 def test_a_public_private_graph_is_contributed_signed_in_one_file_per_source():
@@ -702,7 +713,7 @@ def test_a_public_private_graph_is_contributed_signed_in_one_file_per_source():
     contribute = js[js.index("async function contribute()"):js.index("async function contribute()") + 1600]
     assert "labOf(B.entry)" in contribute and "contributeSignedIn()" in contribute and "!GH_LOGIN" in contribute
     assert contribute.index("graphLevels()") < contribute.index("labOf(B.entry)")       # public only, checked first
-    assert 'level === "personal" && GH_LOGIN' in js and "for (const [i, f] of files.entries())" in js
+    assert 'canContribute(e) && GH_LOGIN' in js and "for (const [i, f] of files.entries())" in js
     assert "commons.contribution_files(" in worker and '"files": files' in worker
     assert 'prUrl: l.prUrl || ""' in add and "async function contributed(id, url)" in add
 

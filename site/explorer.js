@@ -58,31 +58,49 @@ const status = (t) => { $("status").textContent = t; };
 const ready = () => "Search, queries and answers run in this browser.";
 
 // ------------------------------------------------------------------------------------------ the graphs rail
-// A graph's level: one table, one label, one colour and one definition each, wherever a level is shown (the rail's
-// badge and its tooltip, the details' Visibility, the Add a source picker; docs/data.md). The shared graph and the
-// examples the site ships are known by where they come from; any other graph (a private graph of this page, a paper
-// curated here, a file opened) by what its document says: the strictest access of its header and records, read as the
-// egress gate reads it (closedLevels): none closed is Personal, institution (or an embargo) Private, else Team.
-const LEVELS = {
-  commons: { label: "Catal-Commons", colour: "var(--green)", tip: "Catal-Commons: the shared catal-commons graph, public, each source reviewed before it joined" },
-  example: { label: "Example", colour: "var(--blue)", tip: "Example: a public example graph this site ships" },
-  personal: { label: "Personal", colour: "var(--violet)", tip: "Personal: a public-access graph in this browser only (a paper you curated, a public file you opened); you can contribute it" },
-  team: { label: "Team", colour: "#d97706", tip: "Team: not public; shared beyond your lab, with your project or consortium (access project or consortium)" },
-  private: { label: "Private", colour: "#e0457b", tip: "Private: not public; your lab only (access institution or embargoed)" },
+// Two facts of a graph, never mixed (docs/data.md). Its ORIGIN, where it comes from, is the badge beside its title
+// in the rail (and the details' Origin): the shared commons, an example the site ships, or a graph made or opened in
+// this browser. Its VISIBILITY, who may read it, is the details' Visibility (and the Add a source picker): the
+// strictest access of its header and records, as the egress gate reads it (closedLevels), whatever its origin; a
+// document the page cannot read is Private, unverified, as the gate fails closed.
+const ORIGINS = {
+  commons: { label: "Commons", colour: "var(--green)", tip: "Origin: the shared Catal-Commons graph, each source reviewed before it joined" },
+  example: { label: "Example", colour: "var(--blue)", tip: "Origin: an example graph this site ships" },
+  local: { label: "Local", colour: "var(--violet)", tip: "Origin: a graph made or opened in this browser (a source you added, a paper you curated, a file you opened)" },
 };
-// Who may read a graph (the details' Visibility): the strictest access of its header and records, as the egress gate
-// reads it; a graph the site ships is public (docs/data.md).
-const VISIBILITY = {
-  public: ["Public", "Public: anyone may read it (access public)"],
-  consortium: ["Consortium", "Consortium: any institution in a project of the graph (access consortium)"],
-  project: ["Team", "Team: the graph's project (access project)"],
-  institution: ["Private", "Private: the contributing institutions only, your lab (access institution, or embargoed until its date)"],
-};
-function visibilityOf(e) {
-  const doc = levelKey(e) === "commons" || levelKey(e) === "example" ? null : docOf(e);
-  return VISIBILITY[doc ? closedLevels(doc).at(-1) || "public" : levelKey(e) === "private" ? "institution" : "public"];
+function originKey(e) {
+  const from = e.from || "";
+  if (labOf(e) || (own && own.entry === e)) return "local";
+  if (e.id === "catal-commons" || from === "graphs/catal-commons") return "commons";
+  return /^(graphs|examples|domain)(\/|$)/.test(from) ? "example" : "local";
 }
-const levelCache = new WeakMap();
+const synthetic = (e) => e.data_status === "synthetic_example" || /^domain(\/|$)/.test(e.from || "");
+const SYNTHETIC_TIP = "Synthetic: made up to show the format, not evidence about the world";
+// [label, colour, tooltip, key] of a graph's origin; a synthetic example says so in its tooltip
+function originOf(e) {
+  const k = originKey(e), O = ORIGINS[k];
+  return [O.label, O.colour, O.tip + (synthetic(e) ? ` · ${SYNTHETIC_TIP}` : ""), k];
+}
+// the origin's badge; Unsaved (a graph made here, not downloaded) is a dot on it, with its own tooltip and label
+const UNSAVED_TIP = "Unsaved: not downloaded yet; download it to keep it";
+const originBadge = (e, unsaved = false) => {
+  const [label, , tip] = originOf(e);
+  return `<span class="gx-graph-scope${unsaved ? " is-unsaved" : ""}" title="${esc(tip)}${unsaved ? ` · ${UNSAVED_TIP}` : ""}">${esc(label)}${unsaved
+    ? `<span class="gx-badge-unsaved" role="img" aria-label="Unsaved, not downloaded" title="${UNSAVED_TIP}"></span>` : ""}</span>`;
+};
+const icon = (d) => `<svg class="gx-vis-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const GLOBE = icon(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>`);
+const PEOPLE = icon(`<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2a5 5 0 0 1 5 5.8"/>`);
+const LOCK = icon(`<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>`);
+const SCOPE_TIP = "; the strictest access of the graph's header and records";
+const VISIBILITY = {
+  public: ["Public", GLOBE, `Access: anyone may read it (public)${SCOPE_TIP}`],
+  consortium: ["Consortium", PEOPLE, `Access: any institution in a project of the graph (consortium)${SCOPE_TIP}`],
+  project: ["Team", PEOPLE, `Access: the members of the graph's project (project)${SCOPE_TIP}`],
+  institution: ["Private", LOCK, `Access: the contributing institutions only, your lab (institution, or embargoed until its date)${SCOPE_TIP}`],
+  unverified: ["Private (unverified)", LOCK, "Access unverified: the page cannot read this graph's access, so it is treated as Private"],
+};
+const accessCache = new WeakMap();
 function docOf(e) {
   const L = labOf(e);
   if (L) return L.doc;
@@ -90,31 +108,18 @@ function docOf(e) {
   const B = G && (G.base || G);
   return B && B.entry === e ? B.doc : null;
 }
-function levelKey(e) {
-  const from = e.from || "";
-  if (e.id === "catal-commons" || from === "graphs/catal-commons") return "commons";
-  if (/^(graphs|examples|domain)(\/|$)/.test(from)) return "example";
+// who may read a graph: public, consortium, project, institution (an active embargo reads as institution), or
+// unverified when its document is not at hand
+function accessKey(e) {
   const doc = docOf(e);
-  if (!doc) return "private";                     // unknown: the strictest, as the gate fails closed
-  if (!levelCache.has(doc)) {
-    const closed = closedLevels(doc);
-    levelCache.set(doc, !closed.length ? "personal" : closed.includes("institution") ? "private" : "team");
-  }
-  return levelCache.get(doc);
+  if (!doc) return "unverified";
+  if (!accessCache.has(doc)) accessCache.set(doc, closedLevels(doc).at(-1) || "public");
+  return accessCache.get(doc);
 }
-const synthetic = (e) => e.data_status === "synthetic_example" || /^domain(\/|$)/.test(e.from || "");
-// [label, colour, tooltip, key] of a graph's level; a synthetic example says so in its tooltip
-function levelOf(e) {
-  const k = levelKey(e), L = LEVELS[k];
-  return [L.label, L.colour, L.tip + (k === "example" && synthetic(e) ? " (synthetic: made up to show the format, not evidence about the world)" : ""), k];
-}
-// the level's badge; Unsaved (a graph made here, not downloaded) is a dot on it, with its own tooltip and label
-const UNSAVED_TIP = "Unsaved: not downloaded yet; download it to keep it";
-const levelBadge = (e, unsaved = false) => {
-  const [label, , tip] = levelOf(e);
-  return `<span class="gx-graph-scope${unsaved ? " is-unsaved" : ""}" title="${esc(tip)}${unsaved ? ` · ${UNSAVED_TIP}` : ""}">${esc(label)}${unsaved
-    ? `<span class="gx-badge-unsaved" role="img" aria-label="Unsaved, not downloaded" title="${UNSAVED_TIP}"></span>` : ""}</span>`;
-};
+const visibilityOf = (e) => VISIBILITY[accessKey(e)];
+const visibilityText = (e) => { const [label, ic, tip] = visibilityOf(e); return `<span class="gx-vis" title="${esc(tip)}">${ic}${esc(label)}</span>`; };
+// only a graph of this browser whose every record is public goes to catal-commons, a public repository
+const canContribute = (e) => originKey(e) === "local" && accessKey(e) === "public";
 const CARET = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6 L15 12 L9 18"/></svg>`;
 
 // ------------------------------------------------------------------------------------------ curating a source
@@ -739,7 +744,7 @@ let contribBusy = false;
 // Contributed: a pull request to catal-commons exists (opened by the page or the service). The by-hand route says
 // nothing about it, since only GitHub knows whether the reader uploaded the file.
 const sentToCommons = () => !!(own?.contributed && own.prUrl && !/\/upload\//.test(own.prUrl));
-function contribButton(lab = false) {            // on a personal graph's title line, before its label
+function contribButton(lab = false) {            // on a public local graph's title line, before its badge
   if (lab) return `<button type="button" class="gx-graph-contrib" id="contrib-go"${contribBusy ? ' aria-disabled="true"' : ""}
     title="Sign in with GitHub, and a pull request to catal-commons opens with this graph attached, one file per source, every quote withheld, under your login (your credit), for a person to review">${contribBusy ? "Contributing…" : "Contribute"}</button>`;
   if (!own || (own.entry.from !== "own-key" && !own.receipt && !own.contributed)) return "";
@@ -1015,18 +1020,18 @@ function renderGraphs() {
   for (const e of list) { const n = (seen.get(e.title) || 0) + 1; seen.set(e.title, n); if (n > 1) nth.set(e, n); }
   $("graphs").innerHTML = list.map((e) => {
     const shown = nth.has(e) ? `(${nth.get(e)}) ${e.title}` : e.title;   // first, where a cut title still shows it
-    const [, c, , level] = levelOf(e), active = G && G.entry === e, open = active && !folded;
+    const [, c] = originOf(e), active = G && G.entry === e, open = active && !folded;
     const mineRow = own && e === own.entry, sent = mineRow && sentToCommons(), L = labOf(e);
-    // a private graph: its download, its Unsaved state beside its level (never instead of it); a personal graph: its
+    // a private graph: its download, its Unsaved state beside its origin (never instead of it); a public local graph: its
     // Contribute, or the catal-commons link once sent
-    const labContrib = L && active && level === "personal" && GH_LOGIN ? (L.prUrl
+    const labContrib = L && active && canContribute(e) && GH_LOGIN ? (L.prUrl
       ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(L.prUrl)}" target="_blank" rel="noopener" title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>`
       : contribButton(true)) : "";
-    const action = L ? `${labContrib}<button type="button" class="gx-icon-btn gx-lab-dl" data-download="${esc(L.id)}" title="Download (one zip: the graph, its mappings, its sources and a manifest)" aria-label="Download ${esc(e.title)}">${DOWNLOAD_ICON}</button>${levelBadge(e, !L.saved)}` : mineRow ? (sent ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(own.prUrl)}" target="_blank" rel="noopener"
-        title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>` : (level === "personal" ? contribButton() : "") + levelBadge(e)) : "";
+    const action = L ? `${labContrib}<button type="button" class="gx-icon-btn gx-lab-dl" data-download="${esc(L.id)}" title="Download (one zip: the graph, its mappings, its sources and a manifest)" aria-label="Download ${esc(e.title)}">${DOWNLOAD_ICON}</button>${originBadge(e, !L.saved)}` : mineRow ? (sent ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(own.prUrl)}" target="_blank" rel="noopener"
+        title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>` : (canContribute(e) ? contribButton() : "") + originBadge(e)) : "";
     return `<div role="listitem" class="gx-graph-row${action ? " has-action" : ""}" style="--dot:${c}"><button class="gx-graph-item${active ? " is-active" : ""}" type="button" data-id="${esc(e.id)}" title="${esc(shown)}"
         aria-expanded="${open}"><span class="gx-graph-caret">${CARET}</span><span class="gx-graph-dot"></span>
-        <span class="gx-graph-title">${esc(shown)}</span>${action ? "" : levelBadge(e)}</button>`
+        <span class="gx-graph-title">${esc(shown)}</span>${action ? "" : originBadge(e)}</button>`
       + (action ? `<span class="gx-graph-actions">${action}</span>` : "")
       + `${open ? details() : ""}</div>`;
   }).join("") || `<p class="gx-muted">No graphs are listed: open a file.</p>`;
@@ -1057,12 +1062,13 @@ function renderGraphs() {
 }
 function details() {
   const B = G.base || G;                          // in the schema view, the facts are still the graph's
-  const g = B.doc.graph || {}, e = B.entry, [, , , level] = levelOf(e), L = labOf(e), [seen, tip] = visibilityOf(e);
+  const g = B.doc.graph || {}, e = B.entry, L = labOf(e);
   const facts = [
     ["Type", `<a href="#" id="graph-show" title="Show the graph on the canvas">Knowledge graph</a>${G.base ? "" : ` <span class="gx-subtle">(shown)</span>`}${synthetic(e) ? ` <span class="gx-warn" title="made up to show the format, not evidence about the world">synthetic example</span>` : ""}`],
     ["Size", `${B.doc.nodes.length.toLocaleString()} nodes · ${B.doc.links.length.toLocaleString()} rels · ${B.props.toLocaleString()} props`],
     g.version ? ["Release", esc(g.version)] : null,
-    ["Visibility", `<span title="${esc(tip)}">${esc(seen)}</span>${L?.prUrl ? ` · <a href="${esc(L.prUrl)}" target="_blank" rel="noopener">contributed</a>` : L && level !== "personal" ? ` <span class="gx-subtle" title="Only a graph whose access is public goes to catal-commons, a public repository: make it with access public (Personal) to contribute it">(not public: no Contribute)</span>` : ""}`],
+    ["Origin", originBadge(e)],
+    ["Visibility", `${visibilityText(e)}${L?.prUrl ? ` · <a href="${esc(L.prUrl)}" target="_blank" rel="noopener">contributed</a>` : L && !canContribute(e) ? ` <span class="gx-subtle" title="Only a graph whose access is public goes to catal-commons, a public repository: make it with access Public to contribute it">(not public: no Contribute)</span>` : ""}`],
     L ? ["Saved", L.saved ? `Download started${L.savedAt ? ` ${esc(new Date(L.savedAt).toLocaleString())}` : ""} <span class="gx-subtle">(keep the zip)</span>` : `<span class="gx-warn">Not downloaded</span>${L.kept ? " · a working copy in this browser" : " · this tab only"}`] : null,
     g.created || g.date ? ["Created", esc(g.created || g.date)] : null,
     e.windowed ? null : ["Checksum", B.sha ? `<span class="gx-sha" title="sha256 ${esc(B.sha)}">${esc(B.sha.slice(0, 12))}…</span>` : "…"],
@@ -3227,7 +3233,7 @@ const addUI = addSource({ $, esc, rpc, status, download,
   openGraphFile: (f) => openGraphFile(f),
   modelHelp: (cols, roles, doc) => modelHelp(cols, roles, doc),
   key: () => (ownKey ? `${providerName()} (${modelLabel()})` : ""),
-  levelLabel: (e) => levelOf(e)[0],
+  visibilityLabel: (e) => visibilityOf(e)[0],
   openKeyMenu: () => openOwnKeyMenu(),
   paper: () => paper,
 });
