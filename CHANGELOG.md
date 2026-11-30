@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The contributors' leaderboard ranks by what was added (site, service; no schema change).** Each contributor's row
+  shows the nodes, rels and props their sources added and one score, a fixed weighting of the three (15 x nodes + 4 x
+  rels + 1 x props, `commons.WEIGHTS`, shown on the card), with ties ranked by login. The weights keep any one count
+  from outweighing the others by its size alone. Levels and titles (Curator and the others) are gone, since everyone
+  who contributes curates, and so are the number of sources, the use weight and completeness, which measured the
+  contributor less well. `contributors.yaml` now records each contribution's props; older rows have them counted from
+  the source's part.
 - **A graph's origin and its visibility are two facts (site; no schema change).** The badge beside a graph's title says
   where it comes from (Commons, Example, Local); its details' Visibility says who may read it (Public, Consortium, Team,
   Private, with an icon), read from the strictest access of its header and records whatever its origin, Private

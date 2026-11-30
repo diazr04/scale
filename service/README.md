@@ -76,24 +76,25 @@ When a job is done, the page offers **Contribute to the commons**:
   capped under the commons limits: none of a source in copyright. The pull request is opened with the service's
   GitHub token (`SCALE_WEB_GITHUB_TOKEN`), a bot's and never the user's. It credits the contributor by GitHub login
   and asks the reviewers in `SCALE_WEB_REVIEWERS`. It also adds the contribution to `contributors.yaml` (the login,
-  the source, the day, its evidence-backed triples and its checklist completeness), from which the leaderboard
+  the source, the day, the records, links and properties it adds, its evidence-backed triples and its checklist
+  completeness), from which the leaderboard
   ranks contributors once it is merged. CI and a reviewer check it, and a person approves it; it then merges once the checks pass.
 
 ## The leaderboard
 
-`commons.boards` (`tools/commons.py`, `SCORING`) scores each contributor; the site publishes it without use counts
-(`data/leaderboard.json`), and `GET /leaderboard` adds them:
+`commons.boards` (`tools/commons.py`, `WEIGHTS` and `SCORING`) scores each contributor; the site publishes it
+(`data/leaderboard.json`), and `GET /leaderboard` returns the same, read from the commons on main:
 
-- **Score** = the sum over a contributor's merged sources of triples x (1 + log2(1 + reach)). A **triple** is one
-  evidence-backed statement: a link between two records, or a value a record or link states, when it cites evidence
-  (evidence, notes, provenance, values not reported and bibliographic details do not count). **Reach** is how many
-  distinct (person, day) pairs had a question, query or search answered with one of the source's records, counted by
-  the service for signed-in people other than the source's contributor ([`scaleweb/usage.py`](scaleweb/usage.py)): the
-  same question a hundred times a day counts once, and nobody raises their own score. Only a keyed digest of the login
-  and the day are kept, never the question (`SCALE_WEB_USAGE`).
-- **Completeness** (the checklist's should items and evidence patterns found) is shown beside the score, never mixed
-  into it. **Levels** by score: Contributor, Curator (1,000), Senior curator (10,000), Fellow (100,000). Boards: all
-  time and the last 90 days; each contributor's row opens their sources.
+- **Score** = 15 x nodes + 4 x rels + 1 x props, summed over a contributor's merged sources: the records, the links
+  and the properties (every key of a record's or a link's properties, as the explorer counts them) that each source's
+  part (`parts/sources/<slug>.json`) adds. The weights are fixed so that no one of the three counts outweighs the
+  others by its size alone: a part holds about 3 to 5 links and 10 to 20 properties for each record. Ties are ranked
+  by login. There are no levels or titles, and the number of sources is not counted: one rich source can outweigh
+  several thin ones.
+- Each row shows the contributor's nodes, rels and props and the score, with a bar of the score's three parts; it
+  opens their sources. Boards: all time and the last 90 days. The service still counts, for signed-in people, which
+  sources answered their questions ([`scaleweb/usage.py`](scaleweb/usage.py), only a keyed digest of the login and
+  the day, `SCALE_WEB_USAGE`); the score does not use it.
 - The rules are published with the board ("How scoring works") and change by pull request.
 
 ## Who may use it
@@ -155,7 +156,7 @@ members.
 | `SCALE_WEB_REVIEWERS` | GitHub logins asked to review each contribution, comma-separated | empty |
 | `SCALE_WEB_CONTRIBUTIONS_PER_USER` | contributions per user a day | 5 |
 | `SCALE_WEB_ARCHIVE` | a persistent, private folder for kept sources (a mounted volume) | empty: nothing is kept |
-| `SCALE_WEB_USAGE` | a persistent file for the leaderboard's use counts (scaleweb/usage.py) | empty: in memory |
+| `SCALE_WEB_USAGE` | a persistent file for the use counts of the commons sources (scaleweb/usage.py) | empty: in memory |
 | `SCALE_WEB_INBOX` | a folder on the service's computer: each source waits there for Claude Code, which curates it ([The inbox](#the-inbox-claude-code-on-a-computer-of-your-own)) | empty: the service's model curates |
 | `SCALE_WEB_INBOX_LOGIN` | the GitHub login a PDF dropped into the inbox's queue by hand is credited to | empty: such a PDF is set aside |
 | `SCALE_WEB_CLAUDE` | the Claude Code command the inbox runner starts (its full path when launchd starts the runner; a release recent enough for `SCALE_WEB_MODEL`, since an older one refuses a newer model) | `claude` |

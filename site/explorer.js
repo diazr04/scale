@@ -279,23 +279,36 @@ async function openCurate() {
     if (h.inbox && token) showInbox();
   } catch (e) { $("curate-schema").innerHTML = `<span class="gx-err">The service did not answer: ${esc(e.message)}</span>`; }
 }
-// The leaderboard: catal-commons' contributors scored by tools/commons.py (SCORING). The service's copy carries each
-// source's reach (how often it answered other people); the site's copy (data/leaderboard.json) is the same without it.
+// The leaderboard: catal-commons' contributors ranked by one score, a fixed weighting of the nodes, rels and props
+// each one added (tools/commons.py, WEIGHTS); the site's copy is data/leaderboard.json, the service's /leaderboard.
 let boardData = null, boardTab = "contributors";
 const BOARD_TOP = 20;
-const pct = (x) => (x == null ? "–" : `${Math.round(x * 100)}%`);
-function boardRow(r) {
-  const lv = r.level || {};
-  const next = lv.next ? `<div class="gx-subtle">${Number(lv.to_next).toLocaleString()} to ${esc(lv.next)}</div>` : "";
-  const sources = (r.contributions || []).map((c) => `<tr><td>${esc(c.source)}</td><td>${esc(c.added)}</td><td>${Number(c.triples).toLocaleString()}</td>
-    <td>${Number(c.reach).toLocaleString()}</td><td>${pct(c.completeness)}</td><td>${Number(c.score).toLocaleString()}</td></tr>`).join("");
+const num = (x) => Number(x || 0).toLocaleString();
+const counts = (r) => `${num(r.nodes)} nodes · ${num(r.rels)} rels · ${num(r.props)} props`;
+function boardWeights() {                         // "15 × nodes + 4 × rels + 1 × props", from the published weights
+  const w = boardData.weights || {};
+  return ["nodes", "rels", "props"].map((k) => `${num(w[k])} × ${k}`).join(" + ");
+}
+function boardBar(r, top) {                       // the score's three parts, as a share of the leader's score
+  const w = boardData.weights || {};
+  return ["nodes", "rels", "props"].map((k) => {
+    const part = Number(w[k] || 0) * Number(r[k] || 0);
+    return `<i class="gx-board-${k}" style="width:${top ? (100 * part / top).toFixed(2) : 0}%" title="${num(part)} from ${k}"></i>`;
+  }).join("");
+}
+function boardRow(r, top) {
   const mine = login && r.github.toLowerCase() === login.toLowerCase();
-  return `<tr class="gx-board-row${mine ? " is-me" : ""}" tabindex="0"><td>${esc(r.rank)}</td>
-    <td><a href="https://github.com/${esc(r.github)}" target="_blank" rel="noopener"><img src="https://github.com/${esc(r.github)}.png?size=40" alt="" loading="lazy">${esc(r.github)}</a>
-      <span class="gx-level gx-level-${esc((lv.name || "").toLowerCase().replace(/ /g, "-"))}">${esc(lv.name || "")}</span>${mine ? ` <span class="gx-subtle">you</span>` : ""}</td>
-    <td class="gx-num"><b>${Number(r.score).toLocaleString()}</b></td><td class="gx-num">${Number(r.triples).toLocaleString()}</td>
-    <td class="gx-num">${boardData.with_reach ? Number(r.reach).toLocaleString() : "–"}</td><td class="gx-num">${pct(r.completeness)}</td><td class="gx-num">${esc(r.sources)}</td></tr>
-    <tr class="gx-board-more" hidden><td></td><td colspan="6">${next}<table class="gx-board-sources"><tr><th>Source</th><th>Merged</th><th>Triples</th><th>Reach</th><th>Complete</th><th>Score</th></tr>${sources}</table></td></tr>`;
+  const sources = (r.contributions || []).map((c) => `<tr><td>${esc(c.source)}</td><td>${esc(c.added)}</td>
+    <td>${num(c.nodes)}</td><td>${num(c.rels)}</td><td>${num(c.props)}</td><td>${num(c.score)}</td></tr>`).join("");
+  return `<li class="gx-board-row${mine ? " is-me" : ""}">
+    <div class="gx-board-main" tabindex="0" role="button" aria-expanded="false">
+      <span class="gx-board-rank">${esc(r.rank)}</span>
+      <span class="gx-board-who"><a href="https://github.com/${esc(r.github)}" target="_blank" rel="noopener"><img src="https://github.com/${esc(r.github)}.png?size=40" alt="" loading="lazy">${esc(r.github)}</a>${mine ? ` <span class="gx-board-you">you</span>` : ""}
+        <span class="gx-board-counts">${counts(r)}</span></span>
+      <span class="gx-board-score" title="${esc(boardWeights())}">${num(r.score)}</span>
+      <span class="gx-board-bar" aria-hidden="true">${boardBar(r, top)}</span>
+    </div>
+    <div class="gx-board-more" hidden><table class="gx-board-sources"><tr><th>Source</th><th>Merged</th><th>Nodes</th><th>Rels</th><th>Props</th><th>Score</th></tr>${sources}</table></div></li>`;
 }
 function drawBoard() {
   const rows = boardData[boardTab] || [];
@@ -303,17 +316,20 @@ function drawBoard() {
     $("board").innerHTML = `<p class="gx-muted">${boardTab === "recent" ? "Nothing merged in the last 90 days yet." : "No contributions are merged yet: the first source you contribute puts you at the top."}</p>`;
     return;
   }
-  const top = rows.slice(0, BOARD_TOP);
+  const top = rows.slice(0, BOARD_TOP), best = Number(rows[0].score) || 0;
   const me = login && rows.find((r, i) => i >= BOARD_TOP && r.github.toLowerCase() === login.toLowerCase());
-  $("board").innerHTML = `<table class="gx-board-table"><tr><th>#</th><th>Contributor</th><th class="gx-num">Score</th><th class="gx-num">Triples</th>
-    <th class="gx-num" title="Distinct people and days whose questions it answered">Reach</th><th class="gx-num" title="Checklist items and evidence found">Complete</th><th class="gx-num">Sources</th></tr>
-    ${top.map(boardRow).join("")}${me ? `<tr class="gx-board-gap"><td colspan="7">…</td></tr>${boardRow(me)}` : ""}</table>`
-    + (rows.length > BOARD_TOP && !me ? `<p class="gx-subtle">${rows.length - BOARD_TOP} more contributors.</p>` : "")
-    + (boardData.with_reach ? "" : `<p class="gx-subtle">Reach is counted by the curation service; it shows here once the service is set up.</p>`);
-  $("board").querySelectorAll(".gx-board-row").forEach((tr) => {
-    const toggle = (e) => { if (e.target.closest("a")) return; tr.nextElementSibling.hidden = !tr.nextElementSibling.hidden; tr.classList.toggle("is-open"); };
-    tr.onclick = toggle;
-    tr.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(e); } };
+  $("board").innerHTML = `<p class="gx-board-formula">Score = ${esc(boardWeights())}
+      <span class="gx-board-key"><i class="gx-board-nodes"></i>nodes <i class="gx-board-rels"></i>rels <i class="gx-board-props"></i>props</span></p>
+    <ol class="gx-board-list">${top.map((r) => boardRow(r, best)).join("")}${me ? `<li class="gx-board-gap">…</li>${boardRow(me, best)}` : ""}</ol>`
+    + (rows.length > BOARD_TOP && !me ? `<p class="gx-subtle">${rows.length - BOARD_TOP} more contributors.</p>` : "");
+  $("board").querySelectorAll(".gx-board-main").forEach((row) => {
+    const toggle = (e) => {
+      if (e.target.closest("a")) return;
+      const more = row.nextElementSibling, open = more.hidden;
+      more.hidden = !open; row.setAttribute("aria-expanded", String(open));
+    };
+    row.onclick = toggle;
+    row.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(e); } };
   });
 }
 document.querySelectorAll(".gx-board-tab").forEach((b) => (b.onclick = () => {

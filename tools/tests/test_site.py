@@ -288,8 +288,15 @@ def test_the_explorer_runs_scales_own_tools_and_sends_a_readers_key_only_to_thei
 def test_the_site_publishes_the_leaderboard_with_how_it_scores(built):
     out, res = built
     board = json.loads((out / "data/leaderboard.json").read_text())
-    assert board["commons"] == "graphs/catal-commons" and board["with_reach"] is False
-    assert set(board) >= {"contributors", "recent", "scoring", "levels"} and res["contributors"] == len(board["contributors"])
+    assert board["commons"] == "graphs/catal-commons" and board["weights"] == {"nodes": 15, "rels": 4, "props": 1}
+    assert set(board) == {"commons", "contributors", "recent", "scoring", "weights"} and res["contributors"] == len(board["contributors"])
+    assert all(set(r) == {"rank", "github", "score", "nodes", "rels", "props", "first", "last", "contributions"}
+               for r in board["contributors"])                   # no level, no count of sources
+    # the card shows each contributor's nodes, rels and props and the weights of the score, and no level
+    js, css = (REPO / "site/explorer.js").read_text(), (REPO / "site/explorer.css").read_text()
+    card = js[js.index("const counts = (r)"):js.index("$(\"board-curate\").onclick")]
+    assert "nodes · " in card and "rels · " in card and "props" in card and "boardData.weights" in card
+    assert "level" not in card and "sources.length" not in card and ".gx-level" not in css
 
 
 def test_a_readers_own_key_runs_unlimited_reads_the_conversation_from_the_cache_and_may_be_asked_to_answer_now():

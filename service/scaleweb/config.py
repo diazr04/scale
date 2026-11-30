@@ -41,7 +41,7 @@ class Config:
     reviewers: list[str] = field(default_factory=list)      # asked to review each contribution
     contributions_per_user_per_day: int = 5
     archive: str = ""                        # where kept sources live (scaleweb/archive.py); empty: none kept
-    usage: str = ""                          # the use counts of the leaderboard (scaleweb/usage.py); empty: in memory
+    usage: str = ""                          # the use counts of the commons sources (scaleweb/usage.py); empty: in memory
     inbox: str = ""                          # the inbox (scaleweb/inbox.py): Claude Code curates there; empty: the model here
     inbox_login: str = ""                    # who a PDF dropped into the inbox by hand is credited to
     claude: str = "claude"                   # the Claude Code command the inbox runner starts
