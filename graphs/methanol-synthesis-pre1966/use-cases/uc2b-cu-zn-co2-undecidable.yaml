@@ -2,10 +2,11 @@ question: Has CO2 hydrogenation to methanol over a catalyst containing both Cu a
   temperatures and pressures?
 use_case: related-work and novelty search ("has this been done?")
 note: |
-  Expected status missing_context, not no_matching_record. In the 55 public sources, 17 catalysts tested with CO2 have
-  no curated components, so the graph cannot say whether any of them contained Cu and Zn. An agent must report
-  "cannot be decided from this graph (components not curated)", never "this has not been done". uc2 is the broader
-  question that does return rows.
+  17 catalysts tested with CO2 have no curated components, so the graph cannot say whether any of them contained Cu
+  and Zn; the answer's coverage reports them as not evaluated. On the whole graph the sources in copyright return
+  rows; on the 55 public-domain sources alone the status is missing_context, not no_matching_record. An agent must
+  report what cannot be decided ("components not curated"), never "this has not been done". uc2 is the broader
+  question.
 match:
   label: CatalyticTest
   as: test

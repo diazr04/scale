@@ -1884,7 +1884,7 @@ def build_parser() -> argparse.ArgumentParser:
              "SCALE's graphs report the same catalysts and reactions, negative results, claims, what to check first", cu)
     sp.add_argument("path", help="a curation folder (checked as source check does) or a graph file")
     sp.add_argument("--against", action="append", help="a graph to look the paper's catalysts and reactions up in "
-                    "(repeatable; default: the graphs in graphs/, else the public methanol example)")
+                    "(repeatable; default: the graphs in graphs/ of a checkout)")
     out_opts(sp, ("markdown", "json"))
     sp = add("finish", cmd_source_finish, "build the evidence index; --public: a copy with quoted text capped; --bundle: a "
              "kg-bundle under bundle/", cu)

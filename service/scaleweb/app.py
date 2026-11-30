@@ -5,7 +5,7 @@
 * ``GET  /auth/login?return=URL&nonce=N``  sign in with GitHub, back to the page at URL (one of the site origins);
   N is the page's random nonce for this sign-in, returned with the answer
 * ``GET  /auth/callback``          GitHub's return; to the page with ``#token=…&nonce=N`` (allowlisted logins only)
-* ``GET  /example``                the public methanol example (55 public-domain sources), built from its parts
+* ``GET  /example``                the methanol-synthesis graph (graphs/methanol-synthesis-pre1966), built from its parts
 * ``GET  /me``                     the signed-in login and what is left of today's budget
 * ``POST /jobs``                   start curating: a PDF as the body (``Content-Type: application/pdf``, optional
                                    ``?doi=``), or JSON ``{"doi": …}`` or ``{"url": …}``; signed in. A DOI catal-commons
@@ -100,7 +100,7 @@ class Service:
         if method == "GET" and path == "/leaderboard":
             return 200, self._leaderboard(), {}
         if method == "GET" and path == "/example":
-            return 200, load_doc(self.repo / "examples" / "methanol-synthesis-public"), {}
+            return 200, load_doc(self.repo / "graphs" / "methanol-synthesis-pre1966"), {}
         if method == "GET" and path == "/auth/login":
             ret = auth.clean_return(self.cfg, query.get("return", ""))
             if not ret:

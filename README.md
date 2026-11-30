@@ -143,13 +143,10 @@ and published by GitHub Pages ([`site/`](site/)).
   - competency questions: query plans with their expected answers, run on public examples (`scale domains cq`);
   - [synthetic examples](domain/examples/scale-catal/) with invented values, one per driving force and
     combination.
-- **A real, fully open example** ([`examples/methanol-synthesis-public/`](examples/methanol-synthesis-public/README.md)):
-  55 public-domain sources on methanol synthesis from CO/CO2 and H2 published before 1966, with their PDFs and page
-  texts and every quote in full, kept as one part per source, with the example's questions as query plans. The
-  tests run on it.
 - **Graphs** ([`graphs/`](graphs/README.md)): the graphs SCALE curates and shares, each source quoted only as far as
   its rights allow: catal-commons, an evolving graph grown one source at a time, and the methanol-synthesis
-  graph (105 sources before 1966, no quoted text of a source in copyright).
+  graph, the repository's one real example (105 sources before 1966, the public-domain ones quoted in full and no
+  quoted text of a source in copyright; its questions and use cases as query plans, which the tests run).
 - **Tools** ([`tools/`](tools/README.md)): the `scale` Python package and command, the agent skills and their
   tests.
 - **The site** ([`site/`](site/)): the graph explorer (the repository's graphs, searched and queried in the browser

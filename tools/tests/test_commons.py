@@ -135,7 +135,7 @@ def test_a_graph_of_several_sources_or_without_rights_is_refused(tmp_path, folde
     with pytest.raises(ScaleError, match="rights entry"):
         commons.contribute(load_doc(g), folder, {}, REPO)
     with pytest.raises(ScaleError, match="one Source record"):
-        commons.contribute(load_doc(REPO / "examples" / "methanol-synthesis-public"), folder, {}, REPO)
+        commons.contribute(load_doc(REPO / "graphs" / "methanol-synthesis-pre1966"), folder, {}, REPO)
 
 
 def test_a_graph_pinning_a_newer_schema_than_the_commons_is_refused(tmp_path, folder):

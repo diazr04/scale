@@ -7,6 +7,17 @@
   source at a time. Its literature folder keeps the topic vocabulary only: the saved CO2 reduction filter and the
   catalysis index's query tool and guide are removed. The explorer offers catal-commons from its start, without a
   source, so that its first source can be contributed.
+- **One methanol graph: the public-domain example leaves the repository (examples, graphs, tools, service, docs,
+  governance; no schema change).** `examples/methanol-synthesis-public/`, the public-domain part of the methanol graph
+  with its PDFs and page texts, is removed, so the repository and the graph explorer hold one methanol graph,
+  `graphs/methanol-synthesis-pre1966/`, which keeps every public-domain quote and every locator. No source PDF or page
+  text is in the repository any more. The example's questions and use cases move to the graph's `queries/` and
+  `use-cases/`, with their answers on the whole graph pinned; the tests that read the example read the graph, and the
+  undecidable "has this been done?" case is checked on the graph's public-domain sources cut out by `graphparts.subset`.
+  The package no longer bundles the example (`examples/` leaves `layout.BUNDLE`), so `scale source digest` outside a
+  checkout looks a paper up only in graphs named with `--against`; the web service's `/example` serves the methanol
+  graph. The `LicenseRef-PublicDomain-US` licence, its REUSE.toml entry, its NOTICE paragraph and the reviewed PDF
+  pattern go with the files they covered.
 - **A graph kept as parts holds them in its own folder (tools, graphs, service; no schema change).** The parts
   (`header.json`, `shared.json`, `sources/<slug>.json`) sit beside the folder's README, rights and stewardship instead
   of one redundant level down in `parts/`; catal-commons is moved (history kept, its built graph unchanged). One rule

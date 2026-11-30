@@ -14,16 +14,6 @@ demo-output/
 # local material of an example or corpus (source texts, OCR, scratch): never committed (layout.LOCAL_DIRS)
 /domain/examples/**/work/
 /domain/examples/**/scratchpad/
-/examples/**/work/
-/examples/**/scratchpad/
-
-# example corpora: source PDFs stay local (size, copyright); each example lists them with their sha256
-/examples/*/pdfs/
-# an example's evidence index is rebuilt from its graph (scale graph index)
-/examples/**/*.evidence.*
-
-# the public-domain example commits its PDFs (public domain in the US)
-!/examples/methanol-synthesis-public/pdfs/
 
 # graphs/: no source PDFs or local material; built graphs and evidence indexes are rebuilt from the parts
 /graphs/*/pdfs/

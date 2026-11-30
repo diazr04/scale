@@ -1,5 +1,5 @@
 """One paper's digest (tools/digest.py; `scale source digest`; the first-paper skill): run on a single source cut out of
-the public methanol example, looked up against the full methanol graph."""
+the methanol graph, looked up against the whole graph."""
 
 import json
 import subprocess
@@ -18,7 +18,7 @@ FULL = REPO / "graphs/methanol-synthesis-pre1966"
 
 @pytest.fixture(scope="module")
 def one():
-    return gp.build(gp.subset(gp.read_parts(REPO / "examples/methanol-synthesis-public"), [SLUG]))
+    return gp.build(gp.subset(gp.read_parts(FULL), [SLUG]))
 
 
 @pytest.fixture(scope="module")

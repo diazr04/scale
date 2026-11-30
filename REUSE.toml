@@ -50,15 +50,7 @@ precedence = "override"
 SPDX-FileCopyrightText = "2026 SCALE contributors"
 SPDX-License-Identifier = "MIT"
 
-# 5. Copies of public-domain works: the PDFs and page texts of the public-domain methanol-synthesis example
-#    (public domain in the United States; each source's basis is in the folder's rights.yaml).
-[[annotations]]
-path = ["examples/methanol-synthesis-public/pdfs/**", "examples/methanol-synthesis-public/texts/**"]
-precedence = "override"
-SPDX-FileCopyrightText = "NONE"
-SPDX-License-Identifier = "LicenseRef-PublicDomain-US"
-
-# 6. A frozen slice of the methanol example as curated under scale-catal 0.2.0 (the upgrade tests' old curation):
+# 5. A frozen slice of the methanol example as curated under scale-catal 0.2.0 (the upgrade tests' old curation):
 #    curated records, CC-BY-4.0 as examples/.
 [[annotations]]
 path = "tools/tests/fixtures/upgrade/**"
