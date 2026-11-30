@@ -68,7 +68,7 @@ committed). A copy opened in the explorer, a browser tab or a chat is a working 
 ### In the graph explorer, with nothing to install: Add a source
 
 [The graph explorer](https://trace-ai-org.github.io/scale/) has the same entry point as a page: **Add a source**
-(the toolbar) takes up to 5 sources at once, of any mix (files dropped or chosen, DOIs), and adds them all to one
+(the toolbar) takes up to 5 files at once (a .zip counts as one), of any mix (files dropped or chosen, DOIs), and adds them all to one
 **private graph** in your browser, so that a topic is read together, by the code of `scale add-source` (`tools/pagelab.py`,
 run in Pyodide by `site/worker.js`). What each file is, the Python router says (`addsource.detect`), so the page and
 the command line agree. The batch is a list, each source with its kind (paper, table, graph) and its state (waiting,
@@ -130,7 +130,7 @@ addition. The download is one zip, the durable copy:
 <id>/README.txt
 ```
 
-On the command line the same batch is `scale add-source a.pdf b.csv c.xlsx lab.json --into graph.json` (up to 5, each
+On the command line the same batch is `scale add-source a.pdf b.csv c.xlsx lab.json --into graph.json` (up to 5 files or DOIs, each
 on its own; the options apply to every source).
 
 In an empty folder outside the SCALE repository, with `sources/` copied into it, the manifest's

@@ -48,7 +48,7 @@ with its source, its reported unit, a short verbatim quote and its uncertainty, 
    the query plans behind it, and a **Limits** line says what the graph could not answer. The model's own
    extrapolations, if any, are in a separate, labelled paragraph.
 
-6. **Add sources.** **Add a source** in the toolbar takes up to 5 at once, of any mix: data files (CSV, Excel),
+6. **Add sources.** **Add a source** in the toolbar takes up to 5 files at once (a .zip counts as one), of any mix: data files (CSV, Excel),
    papers (PDF, text, DOI) and graph files, all into one private graph in your browser, with nothing uploaded: a table is matched to the
    built-in mappings and shown for you to confirm (each column, unit and assumption) before it is added and every
    cited cell checked; a paper is curated with your key (the page reads the PDF, the model fills its graph with
