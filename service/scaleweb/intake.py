@@ -85,7 +85,7 @@ def _fold_text(author: str, pr: int, doc: dict, res: dict) -> tuple[str, str]:
     p = res
     body = "\n".join([
         f"**What it adds.** `{p['source']}` to `{COMMONS}`: {p['records']['triples']} triples ({p['records']['nodes']} "
-        f"records and {p['records']['links']} links) in `parts/sources/{p['slug']}.json`, {len(p['shared_added'])} new "
+        f"records and {p['records']['links']} links) in `sources/{p['slug']}.json`, {len(p['shared_added'])} new "
         f"shared records and {len(p['shared_with_new_evidence'])} shared records with new evidence, the source's entry "
         "in `rights.yaml`, and the contribution in `contributors.yaml` (the leaderboard).",
         "",

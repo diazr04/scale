@@ -166,7 +166,8 @@ def default_references(repo: Path | None) -> list[Path]:
     """The graphs SCALE holds: graphs/* in a checkout, else the public example the package carries."""
     out = []
     if repo and (repo / "graphs").is_dir():
-        out = [g for g in sorted((repo / "graphs").iterdir()) if (g / "parts").is_dir()]
+        from .graphparts import is_parts_folder
+        out = [g for g in sorted((repo / "graphs").iterdir()) if is_parts_folder(g)]
     if not out:
         ex = Path(__file__).parent / "_data/examples/methanol-synthesis-public"
         out = [ex] if ex.is_dir() else ([repo / "examples/methanol-synthesis-public"] if repo else [])

@@ -7,12 +7,17 @@ read the folder as the one graph its parts build.
 
 ```
 <graph folder>/
-├── parts/
-│   ├── header.json            the graph's own object: id, title, description, schema version, stewardship
-│   ├── shared.json            the records several sources refer to (species, reactions, people, institutions)
-│   └── sources/<slug>.json    one source: its Source record, every record it alone states, and their links
-└── <folder>.graph.json        the built graph (scale graph build), when a copy is wanted
+├── header.json                the graph's own object: id, title, description, schema version, stewardship
+├── shared.json                the records several sources refer to (species, reactions, people, institutions)
+├── sources/<slug>.json        one source: its Source record, every record it alone states, and their links
+└── <folder>.graph.json        the built graph (scale graph build), when a copy is wanted; never read as a part
 ```
+
+The parts sit in the folder itself, beside its other files (README.md, rights.yaml, stewardship.yaml). A folder of
+the older layout keeps them one level down, in `<graph folder>/parts/`; every tool reads it, and writing to it keeps
+that layout, so such a folder moves to the flat one when its maintainers choose (`git mv <folder>/parts/* <folder>/`).
+A folder holding both `header.json` and `parts/header.json` is refused. `scale.graphparts.parts_root` decides where a
+folder's parts are.
 
 ## Which record goes where
 
@@ -27,7 +32,7 @@ read the folder as the one graph its parts build.
 ## Commands
 
 ```bash
-scale graph split G.graph.json --out DIR             # DIR/parts/ from a document
+scale graph split G.graph.json --out DIR             # the parts in DIR (header.json, shared.json, sources/)
 scale graph split G.graph.json --out DIR --sources @list.txt   # only these sources and what they reach
 scale graph build DIR                                # DIR/<DIR>.graph.json, every node and link sorted by id
 scale graph build DIR --check                        # the parts build, and a built copy is current

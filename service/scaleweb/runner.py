@@ -42,7 +42,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Callable
 
-from scale import curate, rights
+from scale import curate, graphparts, rights
 from scale.api import ScaleToolkit
 from scale.util import ScaleError, find_repo_root, load_doc
 
@@ -121,7 +121,7 @@ def identity(doc: dict, source_id: str, doi: str | None) -> dict:
 
 def commons_version(cfg: Config, repo: Path) -> str | None:
     """The schema version of catal-commons, so that every graph curated here can be contributed to it."""
-    header = repo / cfg.commons / "parts" / "header.json"
+    header = graphparts.parts_root(repo / cfg.commons) / graphparts.HEADER
     return load_doc(header)["graph"].get("schema_version") if header.is_file() else None
 
 

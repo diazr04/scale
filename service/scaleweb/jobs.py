@@ -20,7 +20,7 @@ import uuid
 from pathlib import Path
 from typing import Callable
 
-from scale import curate, rights
+from scale import curate, graphparts, rights
 from scale.util import ScaleError, load_doc
 
 from . import agent, auth
@@ -66,7 +66,7 @@ class Jobs:
 
     def version(self) -> str | None:
         """The schema version of catal-commons, so that every graph curated here can be contributed to it."""
-        header = self.repo / self.cfg.commons / "parts" / "header.json"
+        header = graphparts.parts_root(self.repo / self.cfg.commons) / graphparts.HEADER
         return load_doc(header)["graph"].get("schema_version") if header.is_file() else None
 
     def _log(self, job: dict, line: str) -> None:

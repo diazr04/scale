@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A graph kept as parts holds them in its own folder (tools, graphs, service; no schema change).** The parts
+  (`header.json`, `shared.json`, `sources/<slug>.json`) sit beside the folder's README, rights and stewardship instead
+  of one redundant level down in `parts/`; catal-commons is moved (history kept, its built graph unchanged). One rule
+  (`graphparts.parts_root`) says where a folder's parts are: a folder still kept in `parts/` (the methanol graph, the
+  examples, data repositories) is read and written in that layout, a new folder is flat, and a folder holding both
+  headers is refused. `scale graph contribute`, the web service and the intake name the files in the folder's layout.
 - **The contributors' leaderboard ranks by what was added (site, service; no schema change).** Each contributor's row
   shows the nodes, rels and props their sources added and one score from 0 to 1, a fixed and equal weighting of the
   three, each divided by the board's largest total of it (`commons.WEIGHTS`, the formula shown on the card), with ties

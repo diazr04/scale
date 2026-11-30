@@ -85,7 +85,7 @@ class Service:
         self.asking = threading.BoundedSemaphore(2)        # questions Claude Code answers here at once (SCALE_WEB_ASK)
         self.kit = ScaleToolkit(workspace=tempfile.mkdtemp(prefix="scale-web-kit-"), repo=self.repo)
         self.schema_version = pgraph.load_spec(pgraph.spec_for(self.repo, None))["version"]
-        header = self.repo / cfg.commons / "parts" / "header.json"
+        header = graphparts.parts_root(self.repo / cfg.commons) / graphparts.HEADER
         gid = (load_doc(header).get("graph") or {}).get("graph_id", "") if header.is_file() else ""
         self.usage = Usage(cfg.usage or None, cfg.secret, gid.split("/graph/", 1)[0] or "scale:commons")
         self._board: tuple[float, dict] | None = None
@@ -322,9 +322,9 @@ class Service:
         body = "\n".join([
             f"**What it adds.** `{p['source']}`, {name}" + (f" ({src['year']})" if src.get("year") else "")
             + (f", {ref}" if src.get("doi") else "") + f", to `{self.cfg.commons}`: {p['records']['triples']} triples "
-            f"({p['records']['nodes']} records and {p['records']['links']} links) in `parts/sources/{p['slug']}.json`, "
+            f"({p['records']['nodes']} records and {p['records']['links']} links) in `sources/{p['slug']}.json`, "
             f"{len(p['shared_added'])} new shared records and {len(p['shared_with_new_evidence'])} shared records "
-            "with new evidence in `parts/shared.json`, the source's entry in `rights.yaml`, and the contribution in "
+            "with new evidence in `shared.json`, the source's entry in `rights.yaml`, and the contribution in "
             "`contributors.yaml` (the leaderboard).",
             "",
             f"**Repeats discarded.** {len(p['repeats']['records'])} shared records the commons holds under another id "
@@ -403,7 +403,7 @@ def known_source(cfg: Config, repo_path: Path, probe: dict, request=github.http)
             d = Path(tempfile.mkdtemp(prefix="scale-web-k-"))
             repo = github.Repo(cfg.repo, cfg.github_token, cfg.commons, request=request)
             repo.fetch_folder(d)
-        hits = commons.find(probe, graphparts.read_parts(d))
+        hits = commons.find(probe, graphparts.read_parts(d), d)
         if hits:
             return {"in_commons": [{**h, "url": base + h["file"]} for h in hits]}
         for pr in repo.open_contributions() if repo else []:

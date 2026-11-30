@@ -72,7 +72,7 @@ When a job is done, the page offers **Contribute to the commons**:
   the pull request and never count on the leaderboard; a value that differs from the held one is left out for the
   reviewer.
 - **The pull request** (`POST /contribute`). One commit on `contrib/<slug>`, from main, adds
-  `parts/sources/<slug>.json`, updates `parts/shared.json` and adds the source's entry in `rights.yaml`. Quotes are
+  `sources/<slug>.json`, updates `shared.json` and adds the source's entry in `rights.yaml`. Quotes are
   capped under the commons limits: none of a source in copyright. The pull request is opened with the service's
   GitHub token (`SCALE_WEB_GITHUB_TOKEN`), a bot's and never the user's. It credits the contributor by GitHub login
   and asks the reviewers in `SCALE_WEB_REVIEWERS`. It also adds the contribution to `contributors.yaml` (the login,
@@ -87,7 +87,7 @@ When a job is done, the page offers **Contribute to the commons**:
 
 - **Score** = ⅓ x nodes / most nodes + ⅓ x rels / most rels + ⅓ x props / most props, between 0 and 1. Each count
   is a contributor's total over their merged sources (the records, the links and the properties, every key of a
-  record's or a link's properties, as the explorer counts them, that each source's part `parts/sources/<slug>.json`
+  record's or a link's properties, as the explorer counts them, that each source's part `sources/<slug>.json`
   adds), divided by the largest total of that count on the board (all time, or the last 90 days): the score stays
   between 0 and 1 however large the commons grows, and is 1 only for a contributor who leads in all three. The
   weights are fixed and equal, so that no one count outweighs the others by its size alone. Ties are ranked by

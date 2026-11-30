@@ -108,7 +108,7 @@ def test_every_state_from_prepared_to_passed(corpus, tmp_path):
     assert run("status", "--run", r, "--apply")["applied"] == 0             # recorded once
     asm = run("assemble", "--run", r)                                     # a local graph of the passed documents
     assert asm["added"] == 1 and asm["refused"] == {} and Path(asm["built"]).is_file()
-    assert (r / "graph" / "parts" / "header.json").is_file() and (r / "graph" / "rights.yaml").is_file()
+    assert (r / "graph" / "header.json").is_file() and (r / "graph" / "rights.yaml").is_file()
     assert run("assemble", "--run", r)["already_there"] == 1                # the same source is never added twice
 
 

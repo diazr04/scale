@@ -4,11 +4,14 @@ A graph that grows one publication at a time is kept in a folder as parts, so th
 one file and never collides with another (docs/graph-parts.md):
 
     <graph folder>/
-    ├── <name>.graph.json          the built graph, what tools, queries and exports read
-    └── parts/
-        ├── header.json            the graph's own object (title, description, schema version, stewardship)
-        ├── shared.json            the nodes several sources refer to (species, reactions, people, institutions)
-        └── sources/<slug>.json    one source: its Source record, every record it alone states, and their links
+    ├── header.json                the graph's own object (title, description, schema version, stewardship)
+    ├── shared.json                the nodes several sources refer to (species, reactions, people, institutions)
+    ├── sources/<slug>.json        one source: its Source record, every record it alone states, and their links
+    └── <name>.graph.json          the built graph, what tools, queries and exports read (never a part)
+
+The parts sit in the folder itself. A folder of the older layout keeps them one level down, in ``<folder>/parts/``,
+and is read and written in that layout still; ``parts_root`` alone decides where a folder's parts are, and a folder
+holding both is refused.
 
 A source's records are those whose id is its Source id (``<ns>/source/<slug>``) or starts with ``<ns>/<slug>/``;
 every other node is shared. A link belongs to the source of its first endpoint that belongs to one; a link between
@@ -55,6 +58,31 @@ def _owner_fn(source_ids: dict[str, str]):
     return owner
 
 
+def parts_root(folder: str | Path) -> Path:
+    """Where a folder's parts are: the folder itself when it holds ``header.json``, ``<folder>/parts`` when that holds
+    it (the older layout, still read and written), else the folder itself (a new folder is flat). A folder holding
+    both is refused: it would be two graphs."""
+    folder = Path(folder)
+    flat, nested = (folder / HEADER).is_file(), (folder / PARTS / HEADER).is_file()
+    if flat and nested:
+        raise ScaleError(f"{folder}: both {HEADER} and {PARTS}/{HEADER}; a graph kept as parts has one header "
+                         f"(keep the parts in the folder itself and remove {PARTS}/)")
+    return folder / PARTS if nested else folder
+
+
+def is_parts_folder(folder: str | Path) -> bool:
+    """Whether a folder holds a graph kept as parts (``header.json``, or ``parts/header.json``)."""
+    folder = Path(folder)
+    return folder.is_dir() and ((folder / HEADER).is_file() or (folder / PARTS / HEADER).is_file())
+
+
+def part_path(folder: str | Path, rel: str) -> str:
+    """A part's path relative to the folder (``rel`` is relative to the parts: ``shared.json``,
+    ``sources/<slug>.json``), in the folder's layout, with ``/`` separators."""
+    root = parts_root(folder)
+    return rel if root == Path(folder) else f"{PARTS}/{rel}"
+
+
 def split(doc: dict) -> dict:
     """The parts of a document: {"header": ..., "shared": ..., "sources": {slug: part}}. A link between the records
     of two different sources has no part to go to and is refused."""
@@ -78,8 +106,9 @@ def split(doc: dict) -> dict:
 
 
 def write_parts(parts: dict, folder: str | Path) -> Path:
-    """Write parts under ``<folder>/parts/``; sources not in ``parts`` are removed. Returns the parts folder."""
-    root = Path(folder) / PARTS
+    """Write parts in the folder's layout (``parts_root``: a new folder is flat); sources not in ``parts`` are
+    removed. Returns the parts folder."""
+    root = parts_root(folder)
     (root / SOURCES).mkdir(parents=True, exist_ok=True)
     write_canonical(root / HEADER, parts["header"])
     write_canonical(root / SHARED, _sorted(parts["shared"]))
@@ -100,9 +129,9 @@ def _sorted(part: dict) -> dict:
 
 
 def read_parts(folder: str | Path) -> dict:
-    root = Path(folder) / PARTS
+    root = parts_root(folder)
     if not (root / HEADER).is_file():
-        raise ScaleError(f"{root / HEADER}: missing (a graph kept as parts has parts/header.json)")
+        raise ScaleError(f"{root / HEADER}: missing (a graph kept as parts has header.json, or parts/header.json)")
     load = lambda p: json.loads(p.read_text(encoding="utf-8"))
     return {"header": load(root / HEADER), "shared": load(root / SHARED) if (root / SHARED).is_file() else
             {"nodes": [], "links": []},
@@ -240,4 +269,4 @@ def subset(parts: dict, slugs: list[str], header: dict | None = None) -> dict:
     return {"header": head, "shared": {**parts["shared"], "nodes": nodes, "links": links}, "sources": chosen}
 
 
-__all__ = ["split", "write_parts", "read_parts", "problems", "build", "build_folder", "same", "subset"]
+__all__ = ["parts_root", "is_parts_folder", "part_path", "split", "write_parts", "read_parts", "problems", "build", "build_folder", "same", "subset"]

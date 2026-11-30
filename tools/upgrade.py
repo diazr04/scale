@@ -307,8 +307,8 @@ def plan(doc: dict, repo: Path, to: str | None = None, spec_path: str | None = N
 def write(doc: dict, path: Path) -> Path:
     """The upgraded graph written as the input was kept: a folder of parts rewritten in place, else one JSON file."""
     from .util import write_canonical
-    if path.is_dir() and (path / "parts" / "header.json").is_file():
-        from . import graphparts as gp
+    from . import graphparts as gp
+    if gp.is_parts_folder(path):                      # rewritten in the layout it is kept in
         return gp.write_parts(gp.split(doc), path)
     write_canonical(path, doc)
     return path

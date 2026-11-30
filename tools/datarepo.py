@@ -187,7 +187,7 @@ def init(directory: str | Path, access: str = "project", project: str | None = N
                        "sources: {}\n",
         ".gitignore": GITIGNORE,
         "graphs/README.md": "The scale-catal documents of this repository (a graph kept as parts is a folder with "
-                            "parts/).\n",
+                            "header.json, shared.json and sources/).\n",
     }
     for name, text in files.items():
         (d / name).write_text(text, encoding="utf-8")

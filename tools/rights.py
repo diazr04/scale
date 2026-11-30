@@ -379,7 +379,8 @@ def read_texts(directory: str | Path | None = None, pairs: list[str] | None = No
 # ---------------------------------------------------------------- the repository
 def committed_documents(repo: str | Path) -> list[Path]:
     """Every scale-catal document in the repository tree (the files a clone has: no local or build material); a
-    graph kept as parts (``<folder>/parts/header.json``) is its folder, which ``load_doc`` builds."""
+    graph kept as parts (``<folder>/header.json``, or ``<folder>/parts/header.json``) is its folder, which
+    ``load_doc`` builds."""
     repo = Path(repo).resolve()
     out = []
     for p in sorted(repo.rglob("*.json")):
@@ -395,7 +396,8 @@ def committed_documents(repo: str | Path) -> list[Path]:
         except ValueError:
             continue
         if isinstance(doc, dict) and isinstance(doc.get("graph"), dict) and doc["graph"].get("schema") == "scale-catal":
-            out.append(p.parent.parent if rel.parts[-2:] == ("parts", "header.json") else p)
+            header = p.name == "header.json" and "nodes" not in doc             # a graph kept as parts: its folder
+            out.append((p.parent.parent if p.parent.name == "parts" else p.parent) if header else p)
     return out
 
 

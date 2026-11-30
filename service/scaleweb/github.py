@@ -67,7 +67,10 @@ class Repo:
             parts = {}
             for f in files:
                 path = f["filename"]
-                if path.startswith(f"{self.folder}/parts/sources/") and path.endswith(".json") and f["status"] != "removed":
+                # a source's part: <folder>/sources/<slug>.json (<folder>/parts/sources/ in the older layout)
+                rel = path.removeprefix(f"{self.folder}/").removeprefix("parts/").split("/")
+                if path.startswith(f"{self.folder}/") and len(rel) == 2 and rel[0] == "sources" \
+                        and path.endswith(".json") and f["status"] != "removed":
                     parts[Path(path).stem] = json.loads(self._raw(pr["head"]["sha"], path))
             out.append({"number": pr["number"], "url": pr["html_url"], "title": pr["title"], "sources": parts})
         return out

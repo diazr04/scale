@@ -10,7 +10,7 @@ import pytest
 from conftest import REPO
 from scale import commons, curate, graphparts, pgraph, rights
 from scale.cli import main
-from scale.util import ScaleError, dump_yaml, load_doc, load_yaml, write_canonical
+from scale.util import ScaleError, dump_canonical, dump_yaml, load_doc, load_yaml, write_canonical
 
 TEXT = "[page 1]\nThe copper catalyst gave methanol at 250 °C.\n\n[page 2]\nWe conclude that copper is the active phase.\n"
 LICENSED = {"message": {"title": ["Copper catalysts for methanol synthesis"], "issued": {"date-parts": [[2026]]},
@@ -26,7 +26,7 @@ def one_source(tmp_path, name, doi=None, licensed=False, title=None):
         meta["message"]["license"] = []
     def get(url, h):
         return json.dumps(meta).encode()
-    version = load_doc(REPO / "graphs" / "catal-commons" / "parts" / "header.json")["graph"]["schema_version"]
+    version = load_doc(REPO / "graphs" / "catal-commons" / "header.json")["graph"]["schema_version"]
     res = curate.start(tmp_path / name, text=tmp_path / f"{name}.txt", doi=doi, repo=REPO, get=get, version=version)
     w = tmp_path / name
     g = w / res["graph"]
@@ -52,7 +52,7 @@ def folder(tmp_path):
     """catal-commons as it started (its steward and project only), whatever sources it holds by now."""
     d = tmp_path / "catal-commons"
     shutil.copytree(REPO / "graphs" / "catal-commons", d)
-    shutil.rmtree(d / "parts" / "sources", ignore_errors=True)
+    shutil.rmtree(d / "sources", ignore_errors=True)
     (d / "contributors.yaml").unlink(missing_ok=True)
     text = (d / "rights.yaml").read_text(encoding="utf-8")
     (d / "rights.yaml").write_text(text[: text.index("\nsources:") + 1] + "sources: {}\n", encoding="utf-8")
@@ -65,7 +65,7 @@ def test_a_source_joins_the_commons_in_its_namespace_with_no_quote_of_a_source_i
     res = commons.contribute(load_doc(g), folder, entry, REPO)
     slug = "10.9999-a.1"
     assert res["source"] == f"scale:commons/source/{slug}" and res["class"] == "in_copyright"
-    assert set(res["files"]) == {f"parts/sources/{slug}.json", "parts/shared.json", "rights.yaml"}
+    assert set(res["files"]) == {f"sources/{slug}.json", "shared.json", "rights.yaml"}
     assert res["shared_added"] == ["scale:commons/species/copper"] and res["quotes"]["kept"] == 0
     commons.write(res, folder)
     built = graphparts.build_folder(folder)
@@ -80,6 +80,28 @@ def test_a_source_joins_the_commons_in_its_namespace_with_no_quote_of_a_source_i
     assert text.startswith("# Rights of the sources of catal-commons") and "quote_chars: 0" in text
     assert load_yaml(folder / "rights.yaml")["sources"][res["source"]]["class"] == "in_copyright"
     assert rights.report(built, rights.load_rights(folder / "rights.yaml"))["ok"]
+
+
+def test_the_files_are_named_in_the_folders_layout(tmp_path, folder):
+    """The commons keeps its parts in its folder; a folder of the older layout keeps them in parts/."""
+    w, g, sid = one_source(tmp_path, "a", doi="10.9999/a.1")
+    entry = rights.load_rights(w / "rights.yaml")[sid]
+    assert (folder / "header.json").is_file() and not (folder / "parts").exists()
+    flat = commons.contribute(load_doc(g), folder, entry, REPO)
+    assert set(flat["files"]) == {"sources/10.9999-a.1.json", "shared.json", "rights.yaml"}
+    nested = tmp_path / "nested"
+    shutil.copytree(folder, nested)
+    (nested / "parts").mkdir()
+    for name in ("header.json", "shared.json"):
+        (nested / name).rename(nested / "parts" / name)
+    older = commons.contribute(load_doc(g), nested, entry, REPO)
+    assert set(older["files"]) == {"parts/sources/10.9999-a.1.json", "parts/shared.json", "rights.yaml"}
+    assert {k: v for k, v in older["files"].items() if k == "rights.yaml"} == {"rights.yaml": flat["files"]["rights.yaml"]}
+    commons.write(flat, folder)
+    assert commons.contribute(load_doc(g), folder, {}, REPO)["already"][0]["file"] == "sources/10.9999-a.1.json"
+    commons.write(older, nested)
+    assert commons.contribute(load_doc(g), nested, {}, REPO)["already"][0]["file"] == "parts/sources/10.9999-a.1.json"
+    assert dump_canonical(graphparts.build_folder(folder)) == dump_canonical(graphparts.build_folder(nested))
 
 
 def test_a_source_already_in_the_commons_is_found_by_doi_or_by_title_and_year(tmp_path, folder):
@@ -127,9 +149,9 @@ def test_a_graph_pinning_a_newer_schema_than_the_commons_is_refused(tmp_path, fo
 def test_the_command_reports_writes_and_refuses_a_second_time(tmp_path, folder, capsys):
     w, g, sid = one_source(tmp_path, "a", doi="10.9999/a.1")
     assert main(["graph", "contribute", str(g), "--to", str(folder)]) == 0
-    assert "dry run" in capsys.readouterr().out and not (folder / "parts/sources/10.9999-a.1.json").exists()
+    assert "dry run" in capsys.readouterr().out and not (folder / "sources/10.9999-a.1.json").exists()
     assert main(["graph", "contribute", str(g), "--to", str(folder), "--write"]) == 0
-    assert (folder / "parts/sources/10.9999-a.1.json").is_file()
+    assert (folder / "sources/10.9999-a.1.json").is_file()
     capsys.readouterr()
     assert main(["graph", "contribute", str(g), "--to", str(folder)]) == 1
     assert "already in" in capsys.readouterr().out
@@ -151,7 +173,7 @@ def test_a_credited_contribution_joins_the_ledger_and_the_leaderboard_ranks_it(t
         ("Ada", "10.9999-a.1", "2026-10-20"), ("bob", "10.9999-b.2", "2026-10-21"), ("ada", "10.9999-c.3", "2026-10-25")]
     assert all(r["records"] > 0 and r["links"] >= 0 and r["props"] > r["records"] for r in rows)
     for r in rows:                                              # props: every property key of the part it adds
-        part = json.loads((folder / "parts/sources" / f"{r['source']}.json").read_text())
+        part = json.loads((folder / graphparts.part_path(folder, f"sources/{r['source']}.json")).read_text())
         assert r["props"] == commons.props_count(part["nodes"], part["links"])
     board = commons.leaderboard(folder)
     assert [(b["rank"], b["github"], b["first"], b["last"]) for b in board] == [
@@ -202,8 +224,8 @@ def test_the_score_is_a_fixed_weighting_of_nodes_rels_and_props_and_the_boards_s
     assert commons.score({"nodes": 0, "rels": 0, "props": 0}, {"nodes": 0, "rels": 0, "props": 0}) == 0
     part = {"nodes": [{"id": "n1", "props": {"a": 1, "b": 2}}, {"id": "n2"}],
             "links": [{"id": "l1", "props": {"c": 3}}]}
-    (tmp_path / "parts/sources").mkdir(parents=True)
-    (tmp_path / "parts/sources/old.json").write_text(json.dumps(part))
+    (tmp_path / "sources").mkdir(parents=True)
+    (tmp_path / "sources/old.json").write_text(json.dumps(part))
     (tmp_path / "contributors.yaml").write_text(dump_yaml({"contributions": [
         {"github": "ada", "source": "big", "added": "2026-01-02", "records": 50, "links": 200, "props": 800,
          "triples": 900, "completeness": 0.5},
@@ -245,10 +267,10 @@ def test_repeats_of_what_the_commons_holds_are_discarded_on_merge_and_never_coun
     assert res["repeats"]["records"] == [{"given": "scale:commons/species/cu-metal", "held": "scale:commons/species/copper"}]
     assert res["repeats"]["links"] == 1 and res["repeats"]["values"] == 2 and res["conflicts"] == []
     assert res["shared_added"] == [] and "scale:commons/species/copper" in res["shared_with_new_evidence"]
-    part = json.loads(res["files"][f"parts/sources/{res['slug']}.json"])
+    part = json.loads(res["files"][f"sources/{res['slug']}.json"])
     about = [lk for lk in part["links"] if lk["type"] == "ABOUT"]
     assert [lk["target"] for lk in about] == ["scale:commons/species/copper"]
-    shared = json.loads(res["files"]["parts/shared.json"])
+    shared = json.loads(res["files"]["shared.json"])
     ends = {x for lk in part["links"] + shared["links"] for x in (lk["source"], lk["target"])}
     assert not any("cu-metal" in x for x in ends | {n["id"] for n in part["nodes"] + shared["nodes"]})
     assert res["records"]["triples"] == first["records"]["triples"] - 2 + 1   # not the species again; the link once
@@ -283,7 +305,7 @@ def test_two_links_of_the_same_ends_and_type_that_state_different_things_are_bot
                      for i, note in ((1, "the copper is metallic"), (2, "the copper is oxidised at the surface"))]
     res = commons.contribute(doc, folder, rights.load_rights(w / "rights.yaml")[sid], REPO)
     assert res["repeats"]["links"] == 0
-    part = json.loads(res["files"][f"parts/sources/{res['slug']}.json"])
+    part = json.loads(res["files"][f"sources/{res['slug']}.json"])
     notes = sorted(lk["props"]["note"] for lk in part["links"] if lk["type"] == "ABOUT")
     assert notes == ["the copper is metallic", "the copper is oxidised at the surface"]
 

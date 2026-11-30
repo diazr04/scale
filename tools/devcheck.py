@@ -48,11 +48,12 @@ def reviewer_warnings(repo: Path) -> list[str]:
 def value_warnings(repo: Path) -> list[str]:
     """Numeric values in the committed graphs that their own printed text or quotes do not back (tools/valuecheck.py):
     for a person to review, never a failure."""
+    from .graphparts import is_parts_folder
     from .util import load_doc
     from .valuecheck import check_document
     out = []
     for g in sorted((Path(repo) / layout.GRAPHS).iterdir()) if (Path(repo) / layout.GRAPHS).is_dir() else []:
-        if not (g / "parts").is_dir():
+        if not is_parts_folder(g):
             continue
         res = check_document(load_doc(g))
         f = res["checks_failed"]

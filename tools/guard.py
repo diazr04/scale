@@ -13,11 +13,13 @@
 What a snapshot may hold (:func:`check_snapshot`):
 
 * **scale-catal documents** (a JSON or YAML file whose ``graph.schema`` is scale-catal, and every graph kept as parts,
-  rebuilt from its ``parts/`` blobs) that every reader of the repository may read: in the framework repository each is
-  public, explicitly (``rights.doc_access_problems``, the rule of ``scale evidence access``); in a data repository the
-  repository's readers (its ``scale-data.yaml``) are a subset of each record's (``audience.audience_problems``). A
-  document or a graph's parts that cannot be read are refused as malformed. Quoted text stays within the copyright
-  cap of the nearest ``rights.yaml`` (``rights.doc_copyright_problems``; a data repository may turn this off).
+  rebuilt from its parts' blobs: ``header.json``, ``shared.json`` and ``sources/``, in the folder or in its
+  ``parts/``) that every reader of the repository may read: in the framework repository each is public, explicitly
+  (``rights.doc_access_problems``, the rule of ``scale evidence access``); in a data repository the repository's
+  readers (its ``scale-data.yaml``) are a subset of each record's (``audience.audience_problems``). A document or a
+  graph's parts that cannot be read are refused as malformed (so is a folder holding both ``header.json`` and
+  ``parts/header.json``). Quoted text stays within the copyright cap of the nearest ``rights.yaml``
+  (``rights.doc_copyright_problems``; a data repository may turn this off).
 * **no undeclared raw data**: a file whose name says table, array, database, archive, instrument or simulation output
   or document (.csv, .xlsx, .h5, .parquet, .zip, .pdf, .jsonl, OUTCAR ...), whose first bytes say so whatever its
   name (a renamed archive), a text file laid out as a table, or any file over 5 MiB, unless a reviewed pattern
@@ -288,17 +290,44 @@ class Rules:
         return audience_problems(doc, rel, self.policy["readers"])
 
 
-def _parts_folder(path: str) -> str | None:
-    """The graph folder a parts file belongs to (``<folder>/parts/header.json``, ``shared.json``,
-    ``sources/<slug>.json``)."""
+def _parts_folder(path: str, heads: set[str] | frozenset = frozenset()) -> tuple[str, str] | None:
+    """The graph folder a parts file belongs to and the folder its parts are in, ``(folder, base)``: in the older
+    layout ``<folder>/parts/header.json``, ``shared.json``, ``sources/<slug>.json`` (base ``<folder>/parts``); in the
+    flat one ``<folder>/header.json``, ``shared.json``, ``sources/<slug>.json`` of a folder in ``heads`` (the folders
+    holding, or losing, a scale-catal ``header.json``; base ``<folder>``)."""
     p = PurePosixPath(path)
     if p.suffix != ".json":
         return None
     if len(p.parts) >= 2 and p.parts[-2] == graphparts.PARTS and p.name in (graphparts.HEADER, graphparts.SHARED):
-        return str(p.parent.parent)
+        return str(p.parent.parent), str(p.parent)
     if len(p.parts) >= 3 and p.parts[-3:-1] == (graphparts.PARTS, graphparts.SOURCES):
-        return str(p.parent.parent.parent)
+        return str(p.parent.parent.parent), str(p.parent.parent)
+    if p.name in (graphparts.HEADER, graphparts.SHARED) and str(p.parent) in heads:
+        return str(p.parent), str(p.parent)
+    if len(p.parts) >= 2 and p.parts[-2] == graphparts.SOURCES and str(p.parent.parent) in heads:
+        return str(p.parent.parent), str(p.parent.parent)
     return None
+
+
+def _heads(snap: Snapshot, present: set[str], changed: set[str] | None) -> set[str]:
+    """The folders kept as parts in the flat layout: those whose ``header.json`` is a scale-catal header, and those
+    losing a ``header.json`` (their parts left behind cannot build)."""
+    out = set()
+    for q in present | (changed or set()):
+        p = PurePosixPath(q)
+        if p.name != graphparts.HEADER or p.parent.name == graphparts.PARTS:
+            continue
+        if q not in present:
+            out.add(str(p.parent))
+            continue
+        if not snap.regular(q):
+            continue
+        try:
+            if _is_scale(json.loads(snap.data(q).decode("utf-8"))):
+                out.add(str(p.parent))
+        except ValueError:
+            continue
+    return out
 
 
 def _rights_for(snap: Snapshot, folder: str, rules: Rules) -> tuple[dict | None, str | None]:
@@ -340,7 +369,8 @@ def check_snapshot(snap: Snapshot, changed: set[str] | None = None) -> list[dict
     fixture list re-checks everything)."""
     rules = Rules(snap)
     present = set(snap.entries)
-    folders: set[str] = set()
+    heads = _heads(snap, present, changed)
+    folders: set[tuple[str, str]] = set()
     # ``changed`` holds added, modified and deleted paths: a deleted policy, fixture list or rights file re-checks
     # what it governed, and a deleted part rebuilds its graph from what remains
     if changed is None or {POLICY_FILE, layout.PUBLIC_FIXTURES} & changed:
@@ -351,8 +381,8 @@ def check_snapshot(snap: Snapshot, changed: set[str] | None = None) -> list[dict
             if PurePosixPath(p).name == rights.RIGHTS_FILE:
                 base = str(PurePosixPath(p).parent)
                 targets |= {q for q in present if base == "." or q.startswith(base + "/")}
-            folder = _parts_folder(p)
-            if folder is not None and any(_parts_folder(q) == folder for q in present):
+            folder = _parts_folder(p, heads)
+            if folder is not None and any(_parts_folder(q, heads) == folder for q in present):
                 folders.add(folder)
     for path in sorted(targets):
         if not snap.regular(path):                    # a symbolic link or a submodule: no content of its own here
@@ -369,7 +399,7 @@ def check_snapshot(snap: Snapshot, changed: set[str] | None = None) -> list[dict
                 rules.problems.append(_problem("raw_data", path, f"{len(data) // (1024 * 1024)} MiB: a file this large "
                                                "is taken for raw data unless a reviewed pattern allows it"))
                 continue
-        folder = _parts_folder(path)
+        folder = _parts_folder(path, heads)
         if folder is not None:
             folders.add(folder)
             continue
@@ -384,17 +414,23 @@ def check_snapshot(snap: Snapshot, changed: set[str] | None = None) -> list[dict
             continue
         if _is_scale(doc):
             _check_doc(snap, doc, path, str(PurePosixPath(path).parent), rules)
-    for folder in sorted(folders):
-        _check_parts(snap, folder, present, rules)
+    for folder, base in sorted(folders):
+        _check_parts(snap, folder, base, present, rules)
     return rules.problems
 
 
-def _check_parts(snap: Snapshot, folder: str, present: set[str], rules: Rules) -> None:
-    base = f"{folder}/{graphparts.PARTS}/" if folder != "." else f"{graphparts.PARTS}/"
+def _check_parts(snap: Snapshot, folder: str, base: str, present: set[str], rules: Rules) -> None:
+    base = f"{base}/" if base != "." else ""
     header = base + graphparts.HEADER
+    top = f"{folder}/" if folder != "." else ""
+    if top + graphparts.HEADER in present and top + graphparts.PARTS + "/" + graphparts.HEADER in present:
+        rules.problems.append(_problem("malformed", top or "./", f"both {graphparts.HEADER} and {graphparts.PARTS}/"
+                                       f"{graphparts.HEADER}: a graph kept as parts has one header, so its parts are "
+                                       "refused"))
+        return
     if header not in present:
-        rules.problems.append(_problem("malformed", base, "graph parts without parts/header.json: the graph cannot be "
-                                       "built, so its parts are refused"))
+        rules.problems.append(_problem("malformed", base or "./", f"graph parts without {graphparts.HEADER}: the graph "
+                                       "cannot be built, so its parts are refused"))
         return
     try:
         load = lambda p: json.loads(snap.data(p).decode("utf-8"))      # noqa: E731

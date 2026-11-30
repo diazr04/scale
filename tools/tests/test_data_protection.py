@@ -145,6 +145,33 @@ def test_a_graph_kept_as_parts_is_rebuilt_from_the_staged_parts(tmp_path):
         ("malformed", "graphs/g/parts/"), ("malformed", "graphs/h/parts/")]
 
 
+def test_a_graph_kept_flat_is_rebuilt_from_its_staged_parts_and_two_headers_are_refused(tmp_path):
+    repo = new_repo(tmp_path)
+    head = {k: v for k, v in doc("public").items() if k not in ("nodes", "links")}
+    src = {"id": "lab:g/source/s1", "label": "Source", "props": {"name": "s1"}}
+    rec = {"id": "lab:g/s1/test/1", "label": "CatalyticTest",
+           "props": {"name": CANARY, "stewardship": {"access": "project", "project": PROJECT_A}}}
+    write(repo, "graphs/g/header.json", head)
+    write(repo, "graphs/g/shared.json", {"schema_version": HEAD_VERSION, "nodes": [], "links": []})
+    write(repo, "graphs/g/sources/s1.json", {"source": "lab:g/source/s1", "schema_version": HEAD_VERSION,
+                                             "nodes": [src, rec], "links": []})
+    git(repo, "add", ".")
+    res = guard.check_staged(repo)
+    assert [(p["rule"], p["path"]) for p in res["problems"]] == [("access", "graphs/g")]
+    rec["props"]["stewardship"] = {"access": "public"}
+    write(repo, "graphs/g/sources/s1.json", {"source": "lab:g/source/s1", "schema_version": HEAD_VERSION,
+                                             "nodes": [src, rec], "links": []})
+    git(repo, "add", ".")
+    assert guard.check_staged(repo)["ok"]
+    git(repo, "commit", "-qm", "parts", "--no-verify")
+    write(repo, "graphs/g/parts/header.json", head)                     # a second header, in the older layout
+    git(repo, "add", ".")
+    assert [(p["rule"], p["path"]) for p in guard.check_staged(repo)["problems"]] == [("malformed", "graphs/g/")]
+    git(repo, "rm", "-q", "--cached", "graphs/g/parts/header.json")
+    git(repo, "rm", "-q", "--cached", "graphs/g/header.json")           # the parts left cannot build
+    assert [(p["rule"], p["path"]) for p in guard.check_staged(repo)["problems"]] == [("malformed", "graphs/g/")]
+
+
 def test_raw_data_is_refused_by_name_by_content_and_by_layout_unless_a_reviewed_pattern_allows_it(tmp_path):
     repo = new_repo(tmp_path)
     buf = io.BytesIO()
