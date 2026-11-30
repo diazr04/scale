@@ -367,7 +367,7 @@ def test_a_readers_own_key_curates_a_pdf_in_the_browser_with_the_services_tools(
     assert "e.origin !== from" in js and "e.data.nonce !== nonce" in js
     assert "curated-download" not in js and "contrib-box" not in js and '["Visibility", `${visibilityText(e)}' in js
     # Visibility says who may read the graph (Public, Consortium, Team, Private), never the level's badge again
-    assert "· access ${" not in js and '["Origin", originBadge(e)]' in js
+    assert "· access ${" not in js and '["Origin"' not in js
     # once a pull request to catal-commons exists, the label reads catal-commons and links it; the by-hand route
     # changes nothing, since only GitHub knows whether the file was uploaded
     assert ">Catal-Commons</a>" in rows and "sentToCommons()" in rows

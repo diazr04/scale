@@ -89,7 +89,7 @@ middle of a batch keeps what was added and names the files that were not.
 
 A new private graph is made by `scale data new` with the project, your lab and who may read it (access `institution`,
 your lab only, unless you choose: never public by default). The explorer shows two facts of each graph, never mixed.
-Its **origin**, where it comes from, is the badge beside its title in the list (and its details' Origin):
+Its **origin**, where it comes from, is the badge beside its title in the list:
 
 | origin | what it is |
 |---|---|

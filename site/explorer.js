@@ -59,7 +59,7 @@ const ready = () => "Search, queries and answers run in this browser.";
 
 // ------------------------------------------------------------------------------------------ the graphs rail
 // Two facts of a graph, never mixed (docs/data.md). Its ORIGIN, where it comes from, is the badge beside its title
-// in the rail (and the details' Origin): the shared commons, an example the site ships, or a graph made or opened in
+// in the rail: the shared commons, an example the site ships, or a graph made or opened in
 // this browser. Its VISIBILITY, who may read it, is the details' Visibility (and the Add a source picker): the
 // strictest access of its header and records, as the egress gate reads it (closedLevels), whatever its origin; a
 // document the page cannot read is Private, unverified, as the gate fails closed.
@@ -1067,7 +1067,6 @@ function details() {
     ["Type", `<a href="#" id="graph-show" title="Show the graph on the canvas">Knowledge graph</a>${G.base ? "" : ` <span class="gx-subtle">(shown)</span>`}${synthetic(e) ? ` <span class="gx-warn" title="made up to show the format, not evidence about the world">synthetic example</span>` : ""}`],
     ["Size", `${B.doc.nodes.length.toLocaleString()} nodes · ${B.doc.links.length.toLocaleString()} rels · ${B.props.toLocaleString()} props`],
     g.version ? ["Release", esc(g.version)] : null,
-    ["Origin", originBadge(e)],
     ["Visibility", `${visibilityText(e)}${L?.prUrl ? ` · <a href="${esc(L.prUrl)}" target="_blank" rel="noopener">contributed</a>` : L && !canContribute(e) ? ` <span class="gx-subtle" title="Only a graph whose access is public goes to catal-commons, a public repository: make it with access Public to contribute it">(not public: no Contribute)</span>` : ""}`],
     L ? ["Saved", L.saved ? `Download started${L.savedAt ? ` ${esc(new Date(L.savedAt).toLocaleString())}` : ""} <span class="gx-subtle">(keep the zip)</span>` : `<span class="gx-warn">Not downloaded</span>${L.kept ? " · a working copy in this browser" : " · this tab only"}`] : null,
     g.created || g.date ? ["Created", esc(g.created || g.date)] : null,
