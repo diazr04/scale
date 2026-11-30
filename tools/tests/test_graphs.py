@@ -9,7 +9,7 @@ from scale import layout, pgraph, rights
 from scale.util import load_doc, load_yaml
 
 GRAPHS = REPO / layout.GRAPHS
-FOLDERS = sorted(p.parent.parent for p in GRAPHS.glob("*/parts/header.json"))
+FOLDERS = sorted(p for p in GRAPHS.iterdir() if gp.is_parts_folder(p))
 METHANOL = GRAPHS / "methanol-synthesis-pre1966"
 
 

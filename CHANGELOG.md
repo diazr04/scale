@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A graph kept as parts holds them in its own folder (tools, graphs, service; no schema change).** The parts
+  (`header.json`, `shared.json`, `sources/<slug>.json`) sit beside the folder's README, rights and stewardship instead
+  of one redundant level down in `parts/`; catal-commons is moved (history kept, its built graph unchanged). One rule
+  (`graphparts.parts_root`) says where a folder's parts are: a folder still kept in `parts/` (the methanol graph, the
+  examples, data repositories) is read and written in that layout, a new folder is flat, and a folder holding both
+  headers is refused. `scale graph contribute`, the web service and the intake name the files in the folder's layout.
 - **A graph's origin and its visibility are two facts (site; no schema change).** The badge beside a graph's title says
   where it comes from (Commons, Example, Local); its details' Visibility says who may read it (Public, Consortium, Team,
   Private, with an icon), read from the strictest access of its header and records whatever its origin, Private

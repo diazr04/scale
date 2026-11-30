@@ -15,14 +15,16 @@ one file and never collides with another contribution:
 
 | file | content |
 |---|---|
-| `parts/header.json` | the graph's own object: title, description, schema version, default stewardship |
-| `parts/shared.json` | the records several sources refer to: species, reactions, people, institutions |
-| `parts/sources/<slug>.json` | one source: its Source record, every record it alone states, and their links |
+| `header.json` | the graph's own object: title, description, schema version, default stewardship |
+| `shared.json` | the records several sources refer to: species, reactions, people, institutions |
+| `sources/<slug>.json` | one source: its Source record, every record it alone states, and their links |
 | `rights.yaml` | each source's rights: its class (public domain, open, in copyright), licence and basis |
 | `sources.json` | the corpus: every candidate source with its status (when the graph has one) |
 | `stewardship.yaml` | who curates the graph, for which project |
 
-Tools read the folder as one graph: `scale graph validate graphs/<name>`, `scale graph query graphs/<name> PLAN`.
+catal-commons keeps its parts in the folder itself; methanol-synthesis-pre1966 keeps them in the older layout, one
+level down in `parts/` (`parts/header.json`, `parts/shared.json`, `parts/sources/`). Tools read both layouts. Tools
+read the folder as one graph: `scale graph validate graphs/<name>`, `scale graph query graphs/<name> PLAN`.
 
 ## Each source's rights are respected
 

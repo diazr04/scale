@@ -12,7 +12,8 @@ is contributed to a parts folder (docs/graph-parts.md) in four steps, all determ
    properties and evidence follow.
 3. **Rights.** The source's rights entry joins the folder's ``rights.yaml``, and its quotes are capped again under the
    folder's limits (``limits: 0`` in graphs/: no quoted text of a source in copyright, kept as sha256 and length).
-4. **Parts, with repeats discarded.** The source becomes ``parts/sources/<slug>.json``. A shared record the folder
+4. **Parts, with repeats discarded.** The source becomes ``sources/<slug>.json`` (``parts/sources/<slug>.json`` in a
+   folder of the older layout, ``graphparts.parts_root``). A shared record the folder
    holds already, by id or by identity (``_identity``: the same label and the same identifier, InChI, SMILES, ORCID
    or ROR, else the same name with no conflicting formula), is not added again: the contribution's references point
    to the folder's record, which gains the source's evidence items and the properties it did not state; a value
@@ -98,9 +99,10 @@ def contribution_files(doc: dict) -> dict:
     return {"files": files, "left_out": {"count": len(out), "labels": dict(Counter(n["label"] for n in out))}}
 
 
-def find(doc: dict, parts: dict) -> list[dict]:
-    """The folder's Sources that are the document's Source: ``[{source, file, by}]`` (empty: not there). The same
-    title and year alone is no match when both state an identifier of one kind that differs (sibling patents)."""
+def find(doc: dict, parts: dict, folder: str | Path | None = None) -> list[dict]:
+    """The folder's Sources that are the document's Source: ``[{source, file, by}]`` (empty: not there); ``file`` is
+    the part's path relative to ``folder``, in its layout (flat when no folder is given). The same title and year
+    alone is no match when both state an identifier of one kind that differs (sibling patents)."""
     mine = sources_of(doc)
     if len(mine) != 1:
         raise ScaleError(f"a contribution holds one Source record; this document has {len(mine)}")
@@ -114,7 +116,8 @@ def find(doc: dict, parts: dict) -> list[dict]:
             # (sibling patents share a title and a year; two papers of one title do too)
             differ = any(k in have and have[k] != want[k] for k in want if k != "title_year")
             if by and not (by == ["title_year"] and differ):
-                hits.append({"source": n["id"], "file": f"parts/sources/{slug}.json", "by": by})
+                rel = f"{graphparts.SOURCES}/{slug}.json"
+                hits.append({"source": n["id"], "file": graphparts.part_path(folder, rel) if folder else rel, "by": by})
     return hits
 
 
@@ -341,7 +344,7 @@ def contribute(doc: dict, folder: str | Path, entry: dict, repo: str | Path | No
                          "contributed to a public commons (clear it with its project first, then set access: public)")
     folder = Path(folder)
     parts = graphparts.read_parts(folder)
-    hits = find(doc, parts)
+    hits = find(doc, parts, folder)
     if hits:
         return {"already": hits, "files": {}}
     if not isinstance(entry, dict) or entry.get("class") not in rights.CLASSES:
@@ -353,7 +356,8 @@ def contribute(doc: dict, folder: str | Path, entry: dict, repo: str | Path | No
     if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", slug):
         raise ScaleError(f"the source's slug {slug!r} is not a file name (lower-case letters, digits, . _ -)")
     if slug in parts["sources"]:
-        raise ScaleError(f"parts/sources/{slug}.json exists but holds another source; rename the contribution's slug")
+        raise ScaleError(f"{graphparts.part_path(folder, f'sources/{slug}.json')} exists but holds another source; "
+                         "rename the contribution's slug")
     head = (doc.get("graph") or {}).get("stewardship") or {}
     drop = {head.get("project"), *(head.get("contributed_by") or [])} - {None}
     ids = {}
@@ -455,8 +459,8 @@ def contribute(doc: dict, folder: str | Path, entry: dict, repo: str | Path | No
                "completeness": completeness(doc, spec)}
     repeats = {"records": [{"given": a, "held": b} for a, b in sorted(same.items())], "links": repeated_links,
                "values": repeated_values}
-    files = {f"parts/sources/{slug}.json": dump_canonical(graphparts._sorted(new_part)),
-             "parts/shared.json": dump_canonical(graphparts._sorted(shared)),
+    files = {graphparts.part_path(folder, f"{graphparts.SOURCES}/{slug}.json"): dump_canonical(graphparts._sorted(new_part)),
+             graphparts.part_path(folder, graphparts.SHARED): dump_canonical(graphparts._sorted(shared)),
              "rights.yaml": rights_text}
     if contributor:
         if not on:

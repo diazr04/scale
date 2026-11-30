@@ -993,15 +993,16 @@ def cmd_assemble(a):
     ns, version = f"ex:{name}", run.cfg.get("schema_version")
     contributor = run.cfg.get("contributor") or "scale:org/scale-researchers"
     project = run.cfg.get("project") or f"{ns}/project/{name}"
-    if not (out / "parts" / "header.json").is_file():
+    # a new folder keeps its parts in itself (header.json, shared.json, sources/); one of an earlier run keeps parts/
+    if not ((out / "header.json").is_file() or (out / "parts" / "header.json").is_file()):
         stew = {"contributed_by": [contributor], "project": project, "access": "public"}
-        write_json(out / "parts" / "header.json", {"directed": True, "multigraph": True, "graph": {
+        write_json(out / "header.json", {"directed": True, "multigraph": True, "graph": {
             "schema": "scale-catal", "schema_version": version, "graph_id": f"{ns}/graph/{name}",
             "title": (a.title or f"Curation run {name}")[:40], "data_status": "research_data",
             "description": f"The scale-catal documents of the curation run {name}, one part per source, assembled "
                            f"locally with scale graph contribute from {run.cfg['corpus']}.",
             "follows_domains": ["catalysis"], "stewardship": stew}})
-        write_json(out / "parts" / "shared.json", {"schema_version": version, "nodes": [
+        write_json(out / "shared.json", {"schema_version": version, "nodes": [
             {"id": contributor, "label": "Institution", "props": {"name": contributor.rsplit("/", 1)[-1], "origin": "curated"}},
             {"id": project, "label": "Project", "props": {"name": f"Curation run {name}", "origin": "curated"}}],
             "links": [{"id": f"{project}/participant/{contributor.rsplit('/', 1)[-1]}", "type": "PARTICIPATES_IN",

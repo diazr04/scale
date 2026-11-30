@@ -1733,9 +1733,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--write", action="store_true", help="write the upgraded graph in place of the input")
     sp.add_argument("--write-to", help="write the upgraded graph here instead")
     sp.add_argument("--spec")
-    sp = add("split", cmd_graph_split, "keep a graph as one part per source: write parts/ (header, shared records, "
-             "sources/<slug>.json) from a document", gr)
-    sp.add_argument("file"); sp.add_argument("--out", required=True, help="the graph's folder (parts/ is written in it)")
+    sp = add("split", cmd_graph_split, "keep a graph as one part per source: write header.json, shared.json "
+             "and sources/<slug>.json in the folder from a document (a folder of the older parts/ layout keeps it)", gr)
+    sp.add_argument("file"); sp.add_argument("--out", required=True, help="the graph's folder (the parts are written in it)")
     sp.add_argument("--sources", help="keep only these sources: slugs separated by commas, or @FILE (one per line); the "
                     "shared records they reach stay, with only their evidence")
     sp = add("contribute", cmd_graph_contribute, "add a one-source graph to a graph kept as parts (catal-commons): "
@@ -1745,7 +1745,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--rights", help="the source's rights file (default: rights.yaml beside the graph)")
     sp.add_argument("--write", action="store_true", help="write the files (default: report what would change)")
     sp.add_argument("--by", metavar="LOGIN", help="credit the contribution to this GitHub login in contributors.yaml")
-    sp = add("build", cmd_graph_build, "build a graph kept as parts (FOLDER/parts/) into one document, sorted by id", gr)
+    sp = add("build", cmd_graph_build, "build a graph kept as parts (FOLDER/header.json, or FOLDER/parts/) into one "
+             "document, sorted by id", gr)
     sp.add_argument("folder"); sp.add_argument("--out", help="the built graph (default: the folder's one *.graph.json, else <folder>.graph.json)")
     sp.add_argument("--check", action="store_true", help="write nothing; exit 1 unless the parts build and a built copy, "
                     "if there is one, is current")

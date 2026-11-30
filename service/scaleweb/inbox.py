@@ -110,7 +110,7 @@ class Inbox:
         hits = commons.find(probe, {"sources": held}) if held else []
         if not hits:
             return None
-        jid = hits[0]["file"].removeprefix("parts/sources/").removesuffix(".json")
+        jid = Path(hits[0]["file"]).stem
         job = self._load(jid)
         return {"same_as": {"job": jid, "state": job["state"], "by": hits[0]["by"]}}
 

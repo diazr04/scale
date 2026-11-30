@@ -72,7 +72,7 @@ When a job is done, the page offers **Contribute to the commons**:
   the pull request and never count on the leaderboard; a value that differs from the held one is left out for the
   reviewer.
 - **The pull request** (`POST /contribute`). One commit on `contrib/<slug>`, from main, adds
-  `parts/sources/<slug>.json`, updates `parts/shared.json` and adds the source's entry in `rights.yaml`. Quotes are
+  `sources/<slug>.json`, updates `shared.json` and adds the source's entry in `rights.yaml`. Quotes are
   capped under the commons limits: none of a source in copyright. The pull request is opened with the service's
   GitHub token (`SCALE_WEB_GITHUB_TOKEN`), a bot's and never the user's. It credits the contributor by GitHub login
   and asks the reviewers in `SCALE_WEB_REVIEWERS`. It also adds the contribution to `contributors.yaml` (the login,

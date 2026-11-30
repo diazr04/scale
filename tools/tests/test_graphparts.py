@@ -97,3 +97,46 @@ def test_build_writes_the_graph_and_check_finds_a_stale_copy(tmp_path, capsys):
     built.write_text("{}\n")
     assert main(["graph", "build", str(tmp_path), "--check"]) == 1
     assert "is not what its parts build" in capsys.readouterr().err
+
+
+def test_the_flat_layout_and_the_parts_layout_read_to_the_same_document(tmp_path):
+    flat, nested = tmp_path / "flat", tmp_path / "nested"
+    gp.write_parts(gp.split(tiny()), flat)                                       # a new folder is flat
+    assert (flat / "header.json").is_file() and not (flat / "parts").exists()
+    (nested / "parts").mkdir(parents=True)
+    for f in flat.iterdir():
+        f.rename(nested / "parts" / f.name)
+    assert gp.parts_root(flat) == flat and gp.parts_root(nested) == nested / "parts"
+    assert gp.parts_root(tmp_path / "new") == tmp_path / "new"
+    gp.write_parts(gp.split(tiny()), flat)
+    assert gp.is_parts_folder(flat) and gp.is_parts_folder(nested) and not gp.is_parts_folder(tmp_path)
+    assert dump_canonical(load_doc(flat)) == dump_canonical(load_doc(nested)) == dump_canonical(gp.build(gp.split(tiny())))
+    assert gp.part_path(flat, "sources/a.json") == "sources/a.json"
+    assert gp.part_path(nested, "sources/a.json") == "parts/sources/a.json"
+    # the built graph beside the flat header is never read as a part
+    assert main(["graph", "build", str(flat)]) == 0 and (flat / "flat.graph.json").is_file()
+    assert dump_canonical(load_doc(flat)) == dump_canonical(load_doc(nested))
+    assert main(["graph", "build", str(flat), "--check"]) == 0
+
+
+def test_writing_parts_keeps_a_folders_layout(tmp_path):
+    nested = tmp_path / "nested"
+    (nested / "parts").mkdir(parents=True)
+    gp.write_parts(gp.split(tiny()), tmp_path / "seed")
+    (tmp_path / "seed" / "header.json").rename(nested / "parts" / "header.json")
+    root = gp.write_parts(gp.split(tiny()), nested)                              # an older folder stays in parts/
+    assert root == nested / "parts" and sorted(p.name for p in nested.iterdir()) == ["parts"]
+    assert sorted(p.name for p in (nested / "parts" / "sources").iterdir()) == ["a.json", "b.json"]
+    assert gp.write_parts(gp.split(tiny()), tmp_path / "new") == tmp_path / "new"
+    assert sorted(p.name for p in (tmp_path / "new").iterdir()) == ["header.json", "shared.json", "sources"]
+
+
+def test_a_folder_with_two_headers_is_refused(tmp_path, capsys):
+    gp.write_parts(gp.split(tiny()), tmp_path)
+    (tmp_path / "parts").mkdir()
+    (tmp_path / "parts" / "header.json").write_text((tmp_path / "header.json").read_text())
+    for call in (gp.parts_root, gp.read_parts, load_doc, lambda f: gp.write_parts(gp.split(tiny()), f)):
+        with pytest.raises(ScaleError, match="both header.json and parts/header.json"):
+            call(tmp_path)
+    assert main(["graph", "build", str(tmp_path), "--check"]) != 0
+    assert "both header.json and parts/header.json" in capsys.readouterr().err

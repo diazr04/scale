@@ -11,6 +11,7 @@ import zipfile
 import pytest
 
 from conftest import REPO
+from scale import graphparts as gp
 from scale import site
 from scale.cli import main
 
@@ -27,7 +28,7 @@ def test_the_site_lists_the_curated_graphs(built):
     ids = [e["id"] for e in entries]
     assert ids == res["graphs"] and len(set(ids)) == len(ids)
     # the curated graphs, built from their parts; a parts folder with no source yet is left out, examples are not offered
-    assert set(ids) == {g.name for g in (REPO / "graphs").iterdir() if any((g / "parts" / "sources").glob("*.json"))}
+    assert set(ids) == {g.name for g in (REPO / "graphs").iterdir() if gp.is_parts_folder(g) and any((gp.parts_root(g) / "sources").glob("*.json"))}
     assert "methanol-synthesis-pre1966" in ids
     # example questions (graphs/<id>/questions.yaml) go with their graph, for the explorer to offer
     meth = next(e for e in entries if e["id"] == "methanol-synthesis-pre1966")
@@ -394,7 +395,7 @@ def test_the_built_pages_load_scripts_and_the_package_stamped_with_the_builds_di
 
 def test_the_build_names_the_schema_version_catal_commons_pins(built):
     out, _ = built
-    header = json.loads((REPO / "graphs/catal-commons/parts/header.json").read_text())
+    header = json.loads((REPO / "graphs/catal-commons/header.json").read_text())
     assert json.loads((out / "data/graphs.json").read_text())["commons_schema_version"] == header["graph"]["schema_version"]
 
 

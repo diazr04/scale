@@ -74,7 +74,8 @@ What a snapshot may hold:
 
 - **Documents every reader may read.** Every scale-catal document (every JSON file is parsed; a YAML file is when
   it is flow style or has top-level `graph` and `nodes` keys) and every graph
-  kept as parts, rebuilt from its `parts/` blobs. In this repository each is explicitly public, header and records
+  kept as parts, rebuilt from its parts' blobs (`header.json`, `shared.json`, `sources/`, in the folder or in
+  its `parts/`). In this repository each is explicitly public, header and records
   (`scale evidence access`'s rule; a missing access reads as institution, an embargo is not public). In a data
   repository the audience rule decides: a record fails when some least-privileged reader of the repository may not
   see it (an embargo in force admits its institutions only; a lapsed one, its `access_after_embargo`).

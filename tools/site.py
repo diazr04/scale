@@ -79,8 +79,8 @@ def graphs(repo: Path) -> list[tuple[str, str, dict]]:
     parts. A folder of parts with no source yet is left out; the examples (``examples/``, the domain's synthetic ones)
     are not offered."""
     out = []
-    for folder in sorted(p for p in (repo / layout.GRAPHS).glob("*") if (p / "parts" / "header.json").is_file()):
-        if any((folder / "parts" / "sources").glob("*.json")):
+    for folder in sorted(p for p in (repo / layout.GRAPHS).glob("*") if graphparts.is_parts_folder(p)):
+        if any((graphparts.parts_root(folder) / graphparts.SOURCES).glob("*.json")):
             out.append((folder.name, f"{layout.GRAPHS}/{folder.name}", graphparts.build_folder(folder)))
     return out
 
@@ -199,7 +199,7 @@ def build(repo: Path, out: Path) -> dict:
         entries.append({**_entry(doc, gid, origin), **({"questions": qs} if (qs := questions(repo / origin)) else {})})
     # the schema version catal-commons pins: a source curated in the page is curated under it, so that it folds in
     # (catal-commons stays behind a schema bump until a person migrates it)
-    header = repo / layout.GRAPHS / "catal-commons" / "parts" / "header.json"
+    header = graphparts.parts_root(repo / layout.GRAPHS / "catal-commons") / graphparts.HEADER
     commons_version = json.loads(header.read_text(encoding="utf-8"))["graph"]["schema_version"] if header.is_file() else None
     write_canonical(out / "data" / "graphs.json", {"graphs": entries, "commons_schema_version": commons_version})
     for v in sorted({e["schema_version"] for e in entries if e.get("schema_version")} | ({commons_version} - {None})):

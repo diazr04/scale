@@ -15,7 +15,7 @@
 | `handouts.jsonl` | next | one line per prompt handed out (source, role, time) |
 | `state.jsonl` | status --apply | one line per settled source; the last line of a source holds |
 | `finish.json`, `contribute-dry-run.json` | finish, contribute | what `scale source finish` and the `scale graph contribute` dry run reported |
-| `graph/` | assemble | a local graph kept as parts (`parts/`, `rights.yaml`, `stewardship.yaml`) with every passed document, and its build `graph.graph.json`, to query |
+| `graph/` | assemble | a local graph kept as parts (`header.json`, `shared.json`, `sources/`, `rights.yaml`, `stewardship.yaml`) with every passed document, and its build `graph.graph.json`, to query |
 
 `<id>` is the source ID from the manifest (or the slug when there is none). The document's own slug comes from
 `scale source start`: the DOI with `/` as `-`, else the PDF's name.

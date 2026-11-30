@@ -423,8 +423,8 @@ def test_a_curated_graph_is_contributed_by_a_pull_request_once(tmp_path, monkeyp
     st, body, _ = req("/contribute")
     assert st == 201 and body["pull_request"]["url"] == "https://github.com/trace-ai-org/scale/pull/100"
     assert gh.refs == {"refs/heads/contrib/10.9999-paper.1": "new-commit"} and gh.reviewers == ["mutianyou2013", "diazr04"]
-    assert {t["path"] for t in gh.tree_body["tree"]} == {"graphs/catal-commons/parts/sources/10.9999-paper.1.json",
-                                                        "graphs/catal-commons/parts/shared.json",
+    assert {t["path"] for t in gh.tree_body["tree"]} == {"graphs/catal-commons/sources/10.9999-paper.1.json",
+                                                        "graphs/catal-commons/shared.json",
                                                         "graphs/catal-commons/rights.yaml",
                                                         "graphs/catal-commons/contributors.yaml"}
     ledger = next(t for t in gh.tree_body["tree"] if t["path"].endswith("contributors.yaml"))
@@ -975,7 +975,7 @@ class IntakeGitHub(FakeGitHub):
 def contributed_graph(tmp_path):
     """A one-source graph curated at catal-commons' version, which stays behind the head after a schema bump until a
     person migrates the folder (test_version_bump runs this test in a bumped copy)."""
-    commons = load_doc(REPO / "graphs" / "catal-commons" / "parts" / "header.json")["graph"]["schema_version"]
+    commons = load_doc(REPO / "graphs" / "catal-commons" / "header.json")["graph"]["schema_version"]
     (tmp_path / "paper.txt").write_text(TEXT, encoding="utf-8")
     w, res = tmp_path / "w", curate.start(tmp_path / "w", text=tmp_path / "paper.txt", version=commons, repo=REPO)
     sid = res["source_id"]
